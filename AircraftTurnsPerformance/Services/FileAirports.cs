@@ -10,12 +10,14 @@ public sealed class FileAirports : IAirports
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
+    /// <inheritdoc />
     public async Task<Airport?> Airport(string airportCode, CancellationToken cancellationToken)
     {
         var airports = await All(cancellationToken);
         return airports.FirstOrDefault(airport => airport.Code == airportCode);
     }
 
+    /// <inheritdoc />
     public async Task<Airport[]> All(CancellationToken cancellationToken)
     {
         using var fileContents = FileContents();

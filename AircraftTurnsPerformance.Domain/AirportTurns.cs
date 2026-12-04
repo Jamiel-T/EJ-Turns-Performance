@@ -13,6 +13,12 @@ public sealed class AirportTurns
         _airports = airports;
     }
 
+    /// <summary>Calculates turn and SLA performance for an airport over an inclusive local-date range.</summary>
+    /// <param name="airportCode">The airport code to match.</param>
+    /// <param name="fromDate">The first airport-local date to include.</param>
+    /// <param name="toDate">The last airport-local date to include.</param>
+    /// <param name="cancellationToken">A token for cancelling the operation.</param>
+    /// <returns>The performance summary, or <see langword="null"/> if the airport is not configured.</returns>
     public async Task<AirportPerformanceSummary?> Performance(
         string airportCode,
         DateOnly fromDate,

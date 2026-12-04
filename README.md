@@ -96,9 +96,13 @@ start if the file is missing or invalid.
 
 # Running locally
 
-Requires the .NET 10 SDK. The API reads its input and airport SLA data from the
-JSON files included with the project. It has no database, message broker, or
-other external service dependency. The frontend is not included.
+The API reads its input and airport SLA data from the JSON files included with
+the project. It has no database, message broker, or other external service
+dependency. The frontend is not included.
+
+## Run on the host
+
+Requires the .NET 10 SDK.
 
 If the .NET 10 SDK is not installed, the platform-specific scripts install the
 latest .NET 10 SDK per user using Microsoft's official `dotnet-install` script.
@@ -123,7 +127,20 @@ also enables `https://localhost:7031`):
 dotnet run --project ./AircraftTurnsPerformance
 ```
 
-Run all tests:
+## Run in Docker
+
+Requires Docker. Build and start the API from the solution directory:
+
+```bash
+docker build -t aircraft-turns-performance .
+docker run --rm --name aircraft-turns-performance -p 5116:8080 aircraft-turns-performance
+```
+
+The API is then available at `http://localhost:5116`. Stop it with `Ctrl+C`.
+
+## Tests
+
+Requires the .NET 10 SDK. Run all tests with:
 
 ```bash
 dotnet test ./AircraftTurnsPerformance.slnx

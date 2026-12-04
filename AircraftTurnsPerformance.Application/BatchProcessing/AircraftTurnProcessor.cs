@@ -8,6 +8,13 @@ public sealed class AircraftTurnProcessor(ILogger<AircraftTurnProcessor> logger)
     private const string AircraftArrival = "aircraftArrival";
     private const string AircraftDeparture = "aircraftDeparture";
 
+    /// <summary>Reads turn-operation events and builds complete aircraft turns.</summary>
+    /// <remarks>Duplicate events and incomplete turns are logged and excluded; event times are airport-local.</remarks>
+    /// <param name="input">A stream containing a JSON array of events.</param>
+    /// <param name="cancellationToken">A token for cancelling the input read.</param>
+    /// <returns>The complete turns, ordered by arrival, flight number, and airport code.</returns>
+    /// <exception cref="InvalidDataException">The event data has missing fields or invalid local timestamps.</exception>
+    /// <exception cref="System.Text.Json.JsonException">The input is not valid JSON.</exception>
     public async Task<IReadOnlyList<AircraftTurn>> ProcessAsync(
         Stream input,
         CancellationToken cancellationToken = default)

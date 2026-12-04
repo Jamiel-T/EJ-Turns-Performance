@@ -16,6 +16,9 @@ public class Program
             services.GetRequiredService<ILogger<AircraftTurnProcessor>>(),
             CancellationToken.None).GetAwaiter().GetResult();
 
+    /// <summary>Configures and runs the API, loading aircraft turns before serving requests.</summary>
+    /// <param name="args">The command-line configuration arguments.</param>
+    /// <returns>A task that completes when the host stops.</returns>
     public static async Task Main(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);

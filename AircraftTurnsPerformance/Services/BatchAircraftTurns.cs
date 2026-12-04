@@ -7,6 +7,11 @@ public sealed class BatchAircraftTurns(IReadOnlyList<AircraftTurn> turns) : IAir
 {
     private const string DateTimeFormat = "yyyy-MM-dd'T'HH:mm:ss";
 
+    /// <summary>Loads and processes the configured events file into an in-memory repository.</summary>
+    /// <param name="configuration">Configuration containing the optional TurnEventsPath setting.</param>
+    /// <param name="logger">The logger used for processing warnings.</param>
+    /// <param name="cancellationToken">A token for cancelling the input read.</param>
+    /// <returns>A repository containing the processed complete turns.</returns>
     public static async Task<BatchAircraftTurns> Load(IConfiguration configuration, ILogger<AircraftTurnProcessor> logger, CancellationToken cancellationToken)
     {
         var path = configuration["TurnEventsPath"] ?? Path.Combine(AppContext.BaseDirectory, "turn-events.json");
@@ -19,6 +24,7 @@ public sealed class BatchAircraftTurns(IReadOnlyList<AircraftTurn> turns) : IAir
             .ToArray());
     }
 
+    /// <inheritdoc />
     public Task<IReadOnlyList<AircraftTurn>> CompletedTurns(
         string airportCode,
         DateTime startTimeFrom,
