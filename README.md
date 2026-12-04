@@ -1,176 +1,96 @@
-# Batch solution: design decisions
+# Aircraft Turn Performance Dashboard
 
-## Overall approach
+Build the backend that powers an aircraft-turn performance dashboard.
 
-After exploring various options, I settled on a simple batch-processing
-approach. The entire dataset is available in file form and is relatively short,
-so I focused on handling that.
+An aircraft **turn** begins when an arriving aircraft reaches its stand and ends when it leaves the stand for its next flight. Operations leaders need to compare performance across airports, understand whether turns meet each airport's service-level agreement (SLA), and investigate which activities contribute to missed targets.
 
-The solution solves the problem as stated but may not work well for other
-scenarios. The implemenation may struggle with processing larger datasets. I've tried to keep coupling fairly low and employed a somewhat
-hexagonal-style architecture, which should facilitate change and adaptation to
-different contexts.
+The React frontend is supplied and runs immediately using illustrative demo API responses. Your task is to build the backend. You do not need to redesign or extend the frontend.
 
-I opted to keep things lightweight and not store anything in persistent memory.
-The dataset is small, so recalculation isn't an issue and there's no user-derived
-state. In a more protracted scenario where all the data isn't instantly and
-continually available, or where there's a lot of it, it would likely be
-necessary to maintain the aggregated set of aircraft turns.
+> **Start with [ASSIGNMENT.md](ASSIGNMENT.md).** It is the full exercise brief: the domain, the event lifecycle, the endpoints you need to implement and what we expect from your submission. This README covers running the supplied application and pointing it at your backend.
 
-## System architecture
+## Your task
 
-```mermaid
-flowchart LR
-    Events["turn-events.json"] --> Reader["TurnEventReader"]
-    Reader --> Processor["DerivedAircraftTurns"]
-    Processor -->|"at API startup"| Turns["In-memory turn list"]
+Build a backend that:
 
-    Slas["airport-slas.json"] --> AirportFiles["FileAirports"]
+1. Reads the supplied event data in [`data/turn-events.json`](data/turn-events.json).
+2. Reads the airport targets in [`data/airport-slas.md`](data/airport-slas.md).
+3. Reconstructs aircraft turns and calculates their performance.
+4. Implements the three endpoints in [`docs/api-contract.md`](docs/api-contract.md).
+5. Can be used by the supplied React application with demo mode disabled.
+6. Includes automated backend tests.
 
-    subgraph API["ASP.NET Core API"]
-        Controller["AirportsController"]
-        AirportTurns["AirportTurns"]
-        AllAirports["AirportsPerformance"]
-        Controller --> AirportTurns
-        Controller --> AllAirports
-        AllAirports --> AirportTurns
-    end
+You may use any mainstream backend language and framework. An empty [`backend/`](backend/) directory is provided as a suggested location, but you may organise your implementation differently.
 
-    Turns --> AirportTurns
-    AirportFiles --> AirportTurns
-    AirportFiles --> AllAirports
-    Dashboard["Dashboard"] <-->|"HTTP / JSON"| Controller
-```
+## Run the supplied frontend
 
-## Event handling
-
-The implementation assumes a complete set of described aircraft turns. A turn
-with no arrival or departure is not built. The scenario in which this might
-occur and its implications were not clear.
-
-The solution doesn't handle situations where turns for the same flight overlap
-due to delays. For these types of scenarios, a turn or flight ID in the data
-source would be useful.
-
-Operations are paired in chronological order by event type. The source data is
-expected to describe operations as sequential, with no gaps or overlaps; the
-processor doesn't validate operation intervals.
-
-## How turns are built
-
-`TurnEventReader` parses every event strictly, requiring fields and the exact
-`yyyy-MM-dd'T'HH:mm:ss` timestamp format. `DerivedAircraftTurns` then:
-
-1. Removes duplicate `eventId` values, keeps the earliest event, and logs one
-   warning listing the ignored duplicates.
-2. Groups events by `(flightNumber, airportCode)`.
-3. Sorts each group by `eventDateTime`.
-4. Walks each group: an `aircraftArrival` opens a turn, the next
-   `aircraftDeparture` closes it, and events in between become its operations.
-   `STARTED` and `COMPLETED` events are paired per event type.
-5. Logs and excludes events that don't form a complete turn. Incomplete turns
-   do not absorb the next turn's events.
-
-Events with the same timestamp are ordered departure, then arrival, then
-everything else. A turn therefore ends at a departure before anything else at
-that instant is considered, so an operation that completes at exactly the
-departure time belongs to the next turn, and an operation at the same instant
-as an arrival belongs to the turn that arrival starts.
-
-## In-memory batch processing
-
-The solution has no database; turns are built in memory from the input events.
-`All` returns the turns directly and does not write to a database.
-The turn list contains immutable turn records with required
-arrival and departure times and typed operation timestamps; only complete turns
-are constructed.
-
-Run the in-memory processor tests with:
-
-```powershell
-dotnet test ./Tests/AircraftTurnsPerformance.Tests.Unit/AircraftTurnsPerformance.Tests.Unit.csproj
-```
-
-The `AircraftTurnsPerformance` API loads `turn-events.json` (copied next to the
-API; override with the `TurnEventsPath` setting) through the batch processor at
-startup and serves performance from the complete turns in memory. The API does not
-start if the file is missing or invalid.
-
-# Running locally
-
-The API reads its input and airport SLA data from the JSON files included with
-the project. It has no database, message broker, or other external service
-dependency. The frontend is not hosted by the backend solution.
-
-## Run with Aspire
-
-Requires the .NET 10 SDK. Start the API and Aspire dashboard from the solution
-directory:
+The frontend requires Node.js 22 or later.
 
 ```bash
-dotnet run --project ./AircraftTurnsPerformance.AppHost
+npm install
+npm run dev
 ```
 
-The dashboard is at `https://localhost:18888`; use the authenticated link
-printed at startup. The API uses `http://localhost:5116` by default. Stop
-Aspire with `Ctrl+C`.
+Open the URL printed by Vite. The application starts in **demo mode**, where Mock Service Worker returns illustrative API responses. This lets you explore the expected interface before your backend exists.
 
-## Run on the host
+The demo responses demonstrate the contract and interface only. They were not calculated from the supplied event file and do not contain the backend implementation.
 
-Requires the .NET 10 SDK.
+## Connect the frontend to your backend
 
-If the .NET 10 SDK is not installed, the platform-specific scripts install the
-latest .NET 10 SDK per user using Microsoft's official `dotnet-install` script.
-Internet access is required; the macOS/Linux script uses Bash and `curl`.
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-dotnet.ps1
-```
+Copy the example environment file:
 
 ```bash
-bash ./scripts/install-dotnet.sh
+cp .env.example .env.local
 ```
 
-The scripts install to `$HOME/.dotnet` by default; set `DOTNET_INSTALL_DIR` to
-choose another location. Add the install directory to `PATH` in a new terminal
-before running the commands below.
+Set your backend's base URL:
 
-Start the API (listens on `http://localhost:5116`; the `https` launch profile
-also enables `https://localhost:7031`):
+```dotenv
+VITE_USE_MOCK_API=false
+VITE_API_BASE_URL=http://localhost:8080
+```
+
+Restart `npm run dev`. The frontend will now call your implementation.
+
+If the frontend and backend run on different origins, your backend must permit requests from the frontend's local origin. Alternatively, you may serve both through the same origin and leave `VITE_API_BASE_URL` empty.
+
+## Source data
+
+The input represents records exported from a legacy operational system, representative of a remote event stream and supplied here as a JSON array for simplicity:
+
+- `flightNumber` identifies a turn within a local calendar date, but flight numbers are reused on other dates.
+- `eventDateTime` is an airport-local ISO 8601 date and time with no timezone or UTC offset.
+- You are not permitted to modify the source file; work with it as is.
+
+See [`docs/event-contract.md`](docs/event-contract.md) for the lifecycle and field definitions.
+
+## Required endpoints
+
+```text
+GET /api/airports/slas
+GET /api/airports/performance?from=YYYY-MM-DD&to=YYYY-MM-DD
+GET /api/airports/{airportCode}/performance?from=YYYY-MM-DD&to=YYYY-MM-DD
+```
+
+The `from` and `to` query parameters form an inclusive local-date range. Response shapes and examples are in [`docs/api-contract.md`](docs/api-contract.md).
+
+## Frontend quality checks
+
+You should not need to change the supplied frontend. Its existing checks are:
 
 ```bash
-dotnet run --project ./AircraftTurnsPerformance
+npm test
+npm run lint
+npm run build
 ```
 
-## Run in Docker
+## Completion checklist
 
-Requires Docker. Build and start the API from the solution directory:
+Before you finish, confirm that:
 
-```bash
-docker build -t aircraft-turns-performance .
-docker run --rm --name aircraft-turns-performance -p 5116:8080 aircraft-turns-performance
-```
+- The frontend can retrieve all five SLA definitions from your backend.
+- Network performance is calculated for an inclusive date range.
+- Airport detail contains all turns in the requested range and their operation durations.
+- Your backend tests cover the behaviour you consider important.
+- The frontend runs with `VITE_USE_MOCK_API=false` against your backend.
 
-The API is then available at `http://localhost:5116`. Stop it with `Ctrl+C`.
-
-## API documentation
-
-Swagger UI is available at `http://localhost:5116/swagger` and the OpenAPI
-document at `http://localhost:5116/openapi/v1.json` when running either on the
-host or in Docker. Both are exposed without authentication in all environments.
-
-## OpenTelemetry
-
-The API emits traces, metrics, and logs to the
-[Aspire dashboard](https://localhost:18888) when hosted by Aspire. Standalone
-OTLP export is optional via `OTEL_EXPORTER_OTLP_ENDPOINT`.
-
-## Tests
-
-Requires the .NET 10 SDK. Run all tests with:
-
-```bash
-dotnet test ./AircraftTurnsPerformance.slnx
-```
-
-The API's `Frontend` CORS policy allows a local client at `http://localhost:5173`.
+Be prepared to demonstrate the dashboard using your backend and explain the key decisions in your implementation.
