@@ -13,7 +13,8 @@ public sealed class BatchAircraftTurns(IReadOnlyList<AircraftTurn> turns) : IAir
     {
         var path = configuration["TurnEventsPath"] ?? Path.Combine(AppContext.BaseDirectory, "turn-events.json");
         await using var input = File.OpenRead(path);
-        var processed = await new AircraftTurnProcessor(logger).ProcessAsync(input, cancellationToken);
+        var events = await TurnEventReader.ReadAsync(input, cancellationToken);
+        var processed = new AircraftTurnProcessor(logger).Process(events);
 
         return new BatchAircraftTurns(processed);
     }

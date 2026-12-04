@@ -1,5 +1,4 @@
 using System.Text;
-using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using AircraftTurnsPerformance.Batch;
 
@@ -8,7 +7,7 @@ namespace AircraftTurnsPerformance.Tests.Unit;
 public sealed class AircraftTurnProcessorTests
 {
     [Fact]
-    public async Task sorts_and_deduplicates_before_building_turns_and_pairing_operations()
+    public void sorts_and_deduplicates_before_building_turns_and_pairing_operations()
     {
         var events = new[]
         {
@@ -22,7 +21,7 @@ public sealed class AircraftTurnProcessorTests
         };
         var logger = new CapturingLogger();
 
-        var turn = Assert.Single(await Process(events, logger));
+        var turn = Assert.Single(Process(events, logger));
 
         Assert.Equal("EZY1", turn.FlightNumber);
         Assert.Equal("MAN", turn.AirportCode);
@@ -40,7 +39,7 @@ public sealed class AircraftTurnProcessorTests
     }
 
     [Fact]
-    public async Task builds_consecutive_turns_for_the_same_flight_in_order()
+    public void builds_consecutive_turns_for_the_same_flight_in_order()
     {
         var events = new[]
         {
@@ -50,7 +49,7 @@ public sealed class AircraftTurnProcessorTests
             Event("first-arrival", "aircraftArrival", "COMPLETED", "08:00:00")
         };
 
-        var turns = await Process(events);
+        var turns = Process(events);
 
         Assert.Equal(2, turns.Count);
         Assert.Equal((At("08:00:00"), At("08:40:00")), (turns[0].Arrival, turns[0].Departure));
@@ -58,7 +57,7 @@ public sealed class AircraftTurnProcessorTests
     }
 
     [Fact]
-    public async Task groups_events_by_both_airport_and_flight()
+    public void groups_events_by_both_airport_and_flight()
     {
         var events = new[]
         {
@@ -70,7 +69,7 @@ public sealed class AircraftTurnProcessorTests
             Event("other-departure", "aircraftDeparture", "COMPLETED", "08:40:00", flight: "EZY2")
         };
 
-        var turns = await Process(events);
+        var turns = Process(events);
 
         Assert.Equal(3, turns.Count);
         Assert.Equal(("EZY1", "MAN", At("08:30:00")), (turns[0].FlightNumber, turns[0].AirportCode, turns[0].Departure));
@@ -82,19 +81,19 @@ public sealed class AircraftTurnProcessorTests
     [InlineData("""[{"eventId":"evt-1"}]""")]
     [InlineData("""[{"eventId":"evt-1","flightNumber":"EZY1","airportCode":"MAN","eventType":"aircraftArrival","state":"COMPLETED","eventDateTime":"2026-03-29T01:30:00Z"}]""")]
     [InlineData("""[{"eventId":"evt-1","flightNumber":"EZY1","airportCode":"MAN","eventType":"aircraftArrival","state":"COMPLETED","eventDateTime":"2026-03-29T01:30:00+01:00"}]""")]
-    public async Task rejects_invalid_input(string json)
+    public async Task event_reader_rejects_invalid_input(string json)
     {
         using var input = new MemoryStream(Encoding.UTF8.GetBytes(json));
 
-        await Assert.ThrowsAsync<InvalidDataException>(() => new AircraftTurnProcessor(new CapturingLogger()).ProcessAsync(input));
+        await Assert.ThrowsAsync<InvalidDataException>(() => TurnEventReader.ReadAsync(input, CancellationToken.None));
     }
 
     [Fact]
-    public async Task skips_and_logs_events_without_an_arrival()
+    public void skips_and_logs_events_without_an_arrival()
     {
         var logger = new CapturingLogger();
 
-        var turns = await Process(
+        var turns = Process(
         [
             Event("departure", "aircraftDeparture", "COMPLETED", "08:40:00"),
             Event("other-arrival", "aircraftArrival", "COMPLETED", "08:00:00", flight: "EZY2"),
@@ -106,11 +105,11 @@ public sealed class AircraftTurnProcessorTests
     }
 
     [Fact]
-    public async Task skips_and_logs_an_arrival_without_a_departure()
+    public void skips_and_logs_an_arrival_without_a_departure()
     {
         var logger = new CapturingLogger();
 
-        var turns = await Process(
+        var turns = Process(
         [
             Event("first-arrival", "aircraftArrival", "COMPLETED", "08:00:00"),
             Event("first-departure", "aircraftDeparture", "COMPLETED", "08:40:00"),
@@ -122,11 +121,11 @@ public sealed class AircraftTurnProcessorTests
     }
 
     [Fact]
-    public async Task logs_an_incomplete_turn_and_restarts_at_the_next_arrival()
+    public void logs_an_incomplete_turn_and_restarts_at_the_next_arrival()
     {
         var logger = new CapturingLogger();
 
-        var turns = await Process(
+        var turns = Process(
         [
             Event("first-arrival", "aircraftArrival", "COMPLETED", "08:00:00"),
             Event("second-arrival", "aircraftArrival", "COMPLETED", "10:00:00"),
@@ -140,11 +139,11 @@ public sealed class AircraftTurnProcessorTests
     }
 
     [Fact]
-    public async Task logs_a_departure_that_precedes_the_first_arrival()
+    public void logs_a_departure_that_precedes_the_first_arrival()
     {
         var logger = new CapturingLogger();
 
-        var turns = await Process(
+        var turns = Process(
         [
             Event("orphan-departure", "aircraftDeparture", "COMPLETED", "07:00:00"),
             Event("arrival", "aircraftArrival", "COMPLETED", "08:00:00"),
@@ -156,9 +155,9 @@ public sealed class AircraftTurnProcessorTests
     }
 
     [Fact]
-    public async Task returns_no_turns_for_an_empty_batch()
+    public void returns_no_turns_for_an_empty_batch()
     {
-        Assert.Empty(await Process([]));
+        Assert.Empty(Process([]));
     }
 
     private static void AssertSkipped(CapturingLogger logger, string eventIds, string flight, string missing)
@@ -169,17 +168,10 @@ public sealed class AircraftTurnProcessorTests
         Assert.EndsWith($"missing {missing}", message);
     }
 
-    private static async Task<IReadOnlyList<AircraftTurn>> Process(
+    private static IReadOnlyList<AircraftTurn> Process(
         IEnumerable<TurnOperationEvent> events,
-        CapturingLogger? logger = null)
-    {
-        var json = JsonSerializer.Serialize(events, new JsonSerializerOptions
-        {
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-        });
-        using var input = new MemoryStream(Encoding.UTF8.GetBytes(json));
-        return await new AircraftTurnProcessor(logger ?? new CapturingLogger()).ProcessAsync(input);
-    }
+        CapturingLogger? logger = null) =>
+        new AircraftTurnProcessor(logger ?? new CapturingLogger()).Process(events);
 
     private static TurnOperationEvent Event(
         string id,

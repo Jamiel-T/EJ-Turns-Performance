@@ -8,32 +8,35 @@ public sealed class AircraftTurnProcessor(ILogger<AircraftTurnProcessor> logger)
     private const string AircraftArrival = "aircraftArrival";
     private const string AircraftDeparture = "aircraftDeparture";
 
-    /// <summary>Reads turn-operation events and builds complete aircraft turns.</summary>
+    /// <summary>Builds complete aircraft turns from turn-operation events.</summary>
     /// <remarks>Duplicate events and incomplete turns are logged and excluded; event times are airport-local.</remarks>
-    /// <param name="input">A stream containing a JSON array of events.</param>
-    /// <param name="cancellationToken">A token for cancelling the input read.</param>
-    /// <returns>The complete turns, ordered by arrival, flight number, and airport code.</returns>
-    /// <exception cref="InvalidDataException">The event data has missing fields or invalid local timestamps.</exception>
-    /// <exception cref="System.Text.Json.JsonException">The input is not valid JSON.</exception>
-    public async Task<IReadOnlyList<AircraftTurn>> ProcessAsync(
-        Stream input,
-        CancellationToken cancellationToken = default)
+    /// <param name="events">The turn-operation events to process.</param>
+    /// <returns>The complete turns.</returns>
+    public IReadOnlyList<AircraftTurn> Process(IEnumerable<TurnOperationEvent> events)
     {
-        var events = await TurnEventReader.ReadAsync(input, cancellationToken);
         var orderedEvents = events.OrderBy(turnEvent => turnEvent.EventDateTime).ToArray();
+
+        var uniqueOrderedEvents = Deduplicated(orderedEvents);
+
+        return uniqueOrderedEvents
+            .GroupBy(turnEvent => (turnEvent.FlightNumber, turnEvent.AirportCode))
+            .SelectMany(g => AircraftTurns(g.Key.FlightNumber, g.Key.AirportCode, g))
+            .ToArray();
+    }
+
+    private IEnumerable<TurnOperationEvent> Deduplicated(TurnOperationEvent[] orderedEvents)
+    {
         var duplicateIds = orderedEvents
             .GroupBy(turnEvent => turnEvent.EventId, StringComparer.Ordinal)
             .Where(duplicates => duplicates.Skip(1).Any())
             .Select(duplicates => duplicates.Key);
+
         LogDuplicates(duplicateIds.ToList());
-        return orderedEvents
-            .DistinctBy(turnEvent => turnEvent.EventId, StringComparer.Ordinal)
-            .GroupBy(turnEvent => (turnEvent.FlightNumber, turnEvent.AirportCode))
-            .SelectMany(g => AircraftTurns(g.Key.FlightNumber, g.Key.AirportCode, g))
-            .OrderBy(turn => turn.Arrival)
-            .ThenBy(turn => turn.FlightNumber, StringComparer.Ordinal)
-            .ThenBy(turn => turn.AirportCode, StringComparer.Ordinal)
-            .ToArray();
+
+        var uniqueOrderedEvents = orderedEvents
+            .DistinctBy(turnEvent => turnEvent.EventId, StringComparer.Ordinal);
+
+        return uniqueOrderedEvents;
     }
 
     private IEnumerable<AircraftTurn> AircraftTurns(string flightNumber, string airportCode, IEnumerable<TurnOperationEvent> events)
@@ -42,31 +45,37 @@ public sealed class AircraftTurnProcessor(ILogger<AircraftTurnProcessor> logger)
 
         while (orderedEvents.Any())
         {
-            var arrivalIndex = orderedEvents.FindIndex(e => e.EventType == AircraftArrival);
-            if (arrivalIndex < 0)
+            var arrivalEventIndex = orderedEvents.FindIndex(e => e.EventType == AircraftArrival);
+            var noArrivalEvent = arrivalEventIndex < 0;
+            if (noArrivalEvent)
             {
                 LogSkipped(flightNumber, airportCode, orderedEvents, "arrival");
                 yield break;
             }
 
-            if (arrivalIndex > 0)
+            var firstEventIsntArrival = arrivalEventIndex > 0;
+            if (firstEventIsntArrival)
             {
-                LogSkipped(flightNumber, airportCode, orderedEvents.Take(arrivalIndex), "arrival");
-                orderedEvents = orderedEvents.Skip(arrivalIndex).ToList();
+                var eventsBeforeFirstArrival = orderedEvents.Take(arrivalEventIndex);
+                LogSkipped(flightNumber, airportCode, eventsBeforeFirstArrival, "arrival");
+
+                orderedEvents = orderedEvents.Skip(arrivalEventIndex).ToList();
                 continue;
             }
 
             var nextArrivalIndex = orderedEvents.FindIndex(1, e => e.EventType == AircraftArrival);
             var departureIndex = orderedEvents.FindIndex(1, e => e.EventType == AircraftDeparture);
 
-            if (nextArrivalIndex >= 0 && (departureIndex < 0 || nextArrivalIndex < departureIndex))
+            var noDeparture = departureIndex < 0;
+            var noDepartureAfterArrival = nextArrivalIndex >= 0 && (noDeparture || nextArrivalIndex < departureIndex);
+            if (noDepartureAfterArrival)
             {
                 LogSkipped(flightNumber, airportCode, orderedEvents.Take(nextArrivalIndex), "departure");
                 orderedEvents = orderedEvents.Skip(nextArrivalIndex).ToList();
                 continue;
             }
 
-            if (departureIndex < 0)
+            if (noDeparture)
             {
                 LogSkipped(flightNumber, airportCode, orderedEvents, "departure");
                 yield break;
@@ -79,6 +88,7 @@ public sealed class AircraftTurnProcessor(ILogger<AircraftTurnProcessor> logger)
             orderedEvents = orderedEvents.Skip(departureIndex + 1).ToList();
         }
     }
+
     private void LogDuplicates(IReadOnlyCollection<string> duplicateIds)
     {
         if (duplicateIds.Count > 0)

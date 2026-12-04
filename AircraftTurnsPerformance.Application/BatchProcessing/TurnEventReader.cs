@@ -3,8 +3,14 @@ using System.Text.Json;
 
 namespace AircraftTurnsPerformance.Batch;
 
-internal static class TurnEventReader
+public static class TurnEventReader
 {
+    /// <summary>Reads and validates a JSON array of turn-operation events.</summary>
+    /// <param name="input">The stream containing the events.</param>
+    /// <param name="cancellationToken">A token for cancelling the input read.</param>
+    /// <returns>The parsed events with airport-local timestamps.</returns>
+    /// <exception cref="InvalidDataException">The event data has missing fields or invalid local timestamps.</exception>
+    /// <exception cref="JsonException">The input is not valid JSON.</exception>
     public static async Task<TurnOperationEvent[]> ReadAsync(Stream input, CancellationToken cancellationToken)
     {
         using var document = await JsonDocument.ParseAsync(input, cancellationToken: cancellationToken);

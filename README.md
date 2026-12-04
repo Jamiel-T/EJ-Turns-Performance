@@ -7,7 +7,7 @@ approach. The entire dataset is available in file form and is relatively short,
 so I focused on handling that.
 
 The solution solves the problem as stated but may not work well for other
-scenarios. I've tried to keep coupling fairly low and employed a somewhat
+scenarios. The implemenation may struggle with processing larger datasets. I've tried to keep coupling fairly low and employed a somewhat
 hexagonal-style architecture, which should facilitate change and adaptation to
 different contexts.
 
@@ -58,18 +58,17 @@ processor doesn't validate operation intervals.
 
 ## How turns are built
 
-`AircraftTurnProcessor`:
+`TurnEventReader` parses every event strictly, requiring fields and the exact
+`yyyy-MM-dd'T'HH:mm:ss` timestamp format. `AircraftTurnProcessor` then:
 
-1. Parses every event strictly, requiring fields and the exact
-   `yyyy-MM-dd'T'HH:mm:ss` timestamp format.
-2. Removes duplicate `eventId` values, keeps the earliest event, and logs one
+1. Removes duplicate `eventId` values, keeps the earliest event, and logs one
    warning listing the ignored duplicates.
-3. Groups events by `(flightNumber, airportCode)`.
-4. Sorts each group by `eventDateTime`.
-5. Walks each group: an `aircraftArrival` opens a turn, the next
+2. Groups events by `(flightNumber, airportCode)`.
+3. Sorts each group by `eventDateTime`.
+4. Walks each group: an `aircraftArrival` opens a turn, the next
    `aircraftDeparture` closes it, and events in between become its operations.
    `STARTED` and `COMPLETED` events are paired per event type.
-6. Logs and excludes events that don't form a complete turn. Incomplete turns
+5. Logs and excludes events that don't form a complete turn. Incomplete turns
    do not absorb the next turn's events.
 
 Events with the same timestamp are ordered departure, then arrival, then
@@ -81,7 +80,7 @@ as an arrival belongs to the turn that arrival starts.
 ## In-memory batch processing
 
 The solution has no database; turns are built in memory from the input events.
-`ProcessAsync` returns the turns directly and does not write to a database.
+`Process` returns the turns directly and does not write to a database.
 The processor and repository share an immutable turn record with required
 arrival and departure times and typed operation timestamps; only complete turns
 are constructed.
