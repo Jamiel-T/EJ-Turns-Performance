@@ -1,12 +1,9 @@
-using System.Globalization;
 using AircraftTurnsPerformance.Batch;
 
 namespace AircraftTurnsPerformance.Services;
 
 public sealed class BatchAircraftTurns(IReadOnlyList<AircraftTurn> turns) : IAircraftTurnsRepository
 {
-    private const string DateTimeFormat = "yyyy-MM-dd'T'HH:mm:ss";
-
     /// <summary>Loads and processes the configured events file into an in-memory repository.</summary>
     /// <param name="configuration">Configuration containing the optional TurnEventsPath setting.</param>
     /// <param name="logger">The logger used for processing warnings.</param>
@@ -18,10 +15,7 @@ public sealed class BatchAircraftTurns(IReadOnlyList<AircraftTurn> turns) : IAir
         await using var input = File.OpenRead(path);
         var processed = await new AircraftTurnProcessor(logger).ProcessAsync(input, cancellationToken);
 
-        return new BatchAircraftTurns(processed
-            .Where(turn => turn.Arrival is not null && turn.Departure is not null)
-            .Select(CompletedTurn)
-            .ToArray());
+        return new BatchAircraftTurns(processed);
     }
 
     /// <inheritdoc />
@@ -32,27 +26,6 @@ public sealed class BatchAircraftTurns(IReadOnlyList<AircraftTurn> turns) : IAir
         CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<AircraftTurn>>(turns
             .Where(turn => turn.AirportCode == airportCode)
-            .Where(turn => turn.From >= startTimeFrom && turn.From <= startTimeTo)
+            .Where(turn => turn.Arrival >= startTimeFrom && turn.Arrival <= startTimeTo)
             .ToArray());
-
-    private static AircraftTurn CompletedTurn(Batch.AircraftTurn turn) =>
-        new()
-        {
-            EventId = $"{turn.FlightNumber}-{turn.AirportCode}-{Text(turn.Arrival!.Value)}",
-            FlightNumber = turn.FlightNumber,
-            AirportCode = turn.AirportCode,
-            From = turn.Arrival,
-            To = turn.Departure,
-            Operations = turn.Operations.Select(Operation).ToList()
-        };
-
-    private static AircraftTurnOperation Operation(Batch.AircraftTurnOperation operation) =>
-        new()
-        {
-            EventType = operation.EventType,
-            StartedAt = Text(operation.StartedAt),
-            CompletedAt = Text(operation.CompletedAt)
-        };
-
-    private static string Text(DateTime dateTime) => dateTime.ToString(DateTimeFormat, CultureInfo.InvariantCulture);
 }

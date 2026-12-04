@@ -63,7 +63,7 @@ public sealed class AirportTurns
             fromDate,
             toDate,
             turns.Count,
-            AverageTurnTime(turns, turnPerformance),
+            AverageTurnTime(turnPerformance),
             turnsMeetingSla,
             turns.Count - turnsMeetingSla,
             turns.Count == 0 ? 0 : turnsMeetingSla / (double)turns.Count * 100,
@@ -71,9 +71,9 @@ public sealed class AirportTurns
             turnPerformance);
     }
 
-    private static double? AverageTurnTime(IReadOnlyList<AircraftTurn> turns, AirportTurnPerformance[] turnPerformance)
+    private static double? AverageTurnTime(AirportTurnPerformance[] turnPerformance)
     {
-        return turnPerformance.Length != turns.Count || turnPerformance.Length == 0
+        return turnPerformance.Length == 0
             ? null
             : turnPerformance.Average(turn => turn.TotalTurnMinutes);
     }

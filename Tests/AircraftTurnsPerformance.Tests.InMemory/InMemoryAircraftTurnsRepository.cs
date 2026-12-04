@@ -26,10 +26,8 @@ public sealed class InMemoryAircraftTurnsRepository : IAircraftTurnsRepository
             IReadOnlyList<AircraftTurn> turns = _aircraftTurns
                 .Where(turn =>
                     turn.AirportCode == airportCode
-                    && turn.From is { } startTime
-                    && startTime >= startTimeFrom
-                    && startTime <= startTimeTo
-                    && turn.To.HasValue)
+                    && turn.Arrival >= startTimeFrom
+                    && turn.Arrival <= startTimeTo)
                 .ToArray();
 
             return Task.FromResult(turns);

@@ -1,8 +1,6 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
-using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Xunit;
@@ -53,7 +51,7 @@ public sealed class BatchProcessingEndToEndTests
         using var api = StartApi(CompletedTurnEventsFor(
             flightNumber, airportCode, outsideDate, "08:00:00", "08:10:00", "08:40:00"));
         var client = api.Client;
-        var outside = await WaitForAirportTurns(client, airportCode, outsideDate, outsideDate, flightNumber);
+        var outside = await AirportPerformance(client, airportCode, outsideDate, outsideDate);
         Assert.Equal(ExpectedTurn(flightNumber, outsideDate, "08:00:00", 40),
             Assert.Single(outside.Turns, turn => turn.FlightNumber == flightNumber));
 
@@ -97,8 +95,7 @@ public sealed class BatchProcessingEndToEndTests
 
         using var api = StartApi(turnEvents);
         var client = api.Client;
-        var performance = await WaitForAirportTurns(
-            client, airportCode, from, to, flightNumber, secondFlightNumber);
+        var performance = await AirportPerformance(client, airportCode, from, to);
 
         Assert.Equal(expectedTurnCount, performance.Turns.Count(turn =>
             turn.FlightNumber == flightNumber || turn.FlightNumber == secondFlightNumber));
@@ -122,8 +119,7 @@ public sealed class BatchProcessingEndToEndTests
 
         using var api = StartApi(turnEvents);
         var client = api.Client;
-        var performance = await WaitForAirportTurns(
-            client, airportCode, date, date, flightNumber, secondFlightNumber);
+        var performance = await AirportPerformance(client, airportCode, date, date);
 
         Assert.Equal(40, Assert.Single(performance.Turns, turn => turn.FlightNumber == flightNumber).TotalTurnMinutes);
         Assert.Equal(50, Assert.Single(performance.Turns, turn => turn.FlightNumber == secondFlightNumber).TotalTurnMinutes);
@@ -151,7 +147,7 @@ public sealed class BatchProcessingEndToEndTests
 
         using var api = StartApi(turnEvents);
         var client = api.Client;
-        var performance = await WaitForAirportTurns(client, airportCode, date, date, flightNumbers);
+        var performance = await AirportPerformance(client, airportCode, date, date);
 
         Assert.Equal(ExpectedTurn(flightNumbers[0], date, "08:00:00", 41),
             Assert.Single(performance.Turns, turn => turn.FlightNumber == flightNumbers[0]));
@@ -184,8 +180,7 @@ public sealed class BatchProcessingEndToEndTests
 
         using var api = StartApi(turnEvents);
         var client = api.Client;
-        var performance = await WaitForAirportTurns(
-            client, airportCode, firstDateText, secondDateText, flightNumbers);
+        var performance = await AirportPerformance(client, airportCode, firstDateText, secondDateText);
 
         Assert.Equal(ExpectedTurn(flightNumbers[0], firstDateText, "08:00:00", 40),
             Assert.Single(performance.Turns, turn => turn.FlightNumber == flightNumbers[0]));
@@ -229,8 +224,7 @@ public sealed class BatchProcessingEndToEndTests
 
         using var api = StartApi(turnEvents);
         var client = api.Client;
-        var performance = await WaitForAirportTurns(
-            client, airportCode, date, date, flightNumber, secondFlightNumber);
+        var performance = await AirportPerformance(client, airportCode, date, date);
 
         Assert.Equal(ExpectedTurn(flightNumber, date, "08:00:00", 40),
             Assert.Single(performance.Turns, turn => turn.FlightNumber == flightNumber));
@@ -262,11 +256,10 @@ public sealed class BatchProcessingEndToEndTests
 
         using var api = StartApi(turnEvents);
         var client = api.Client;
-        var man = await WaitForAirportTurns(client, "MAN", firstDateText, secondDateText, flights[0], flights[1]);
-        var lgw = await WaitForAirportTurns(client, "LGW", firstDateText, secondDateText, flights[2], flights[3]);
-        var brs = await WaitForAirportTurns(client, "BRS", outsideDateText, outsideDateText, flights[4]);
-        var snapshot = await WaitForAllAirportPerformance(
-            client, firstDateText, secondDateText, (man, [flights[0], flights[1]]), (lgw, [flights[2], flights[3]]));
+        var man = await AirportPerformance(client, "MAN", firstDateText, secondDateText);
+        var lgw = await AirportPerformance(client, "LGW", firstDateText, secondDateText);
+        var brs = await AirportPerformance(client, "BRS", outsideDateText, outsideDateText);
+        var performance = await AllAirportPerformance(client, firstDateText, secondDateText);
 
         Assert.Equal(ExpectedTurn(flights[0], firstDateText, "08:00:00", 40),
             Assert.Single(man.Turns, turn => turn.FlightNumber == flights[0]));
@@ -282,12 +275,12 @@ public sealed class BatchProcessingEndToEndTests
             (await AirportPerformance(client, "BRS", firstDateText, secondDateText)).Turns,
             turn => turn.FlightNumber == flights[4]);
 
-        Assert.Equal(firstDateText, snapshot.Performance.From);
-        Assert.Equal(secondDateText, snapshot.Performance.To);
-        foreach (var detail in snapshot.Details)
+        Assert.Equal(firstDateText, performance.From);
+        Assert.Equal(secondDateText, performance.To);
+        foreach (var detail in new[] { man, lgw })
         {
             var summary = Assert.Single(
-                snapshot.Performance.Airports,
+                performance.Airports,
                 airport => airport.AirportCode == detail.AirportCode);
             Assert.Equal(detail.TurnCount, summary.TurnCount);
             Assert.Equal(detail.AverageTurnMinutes, summary.AverageTurnMinutes);
@@ -332,7 +325,7 @@ public sealed class BatchProcessingEndToEndTests
             flightNumber, airportCode, date, "08:00:00", "08:10:00", "08:40:00"));
         var client = api.Client;
 
-        var updated = await WaitForAirportTurns(client, airportCode, date, date, flightNumber);
+        var updated = await AirportPerformance(client, airportCode, date, date);
         Assert.Equal(ExpectedTurn(flightNumber, date, "08:00:00", 40),
             Assert.Single(updated.Turns, turn => turn.FlightNumber == flightNumber));
 
@@ -342,29 +335,26 @@ public sealed class BatchProcessingEndToEndTests
     }
 
     [Fact]
-    public async Task performance_polling_accepts_unrelated_turns()
+    public async Task api_returns_operation_timestamps_from_processed_events()
     {
-        const string date = "2202-01-01";
-        var expected = ExpectedTurn("test-flight", date, "08:00:00", 40);
-        var unrelated = ExpectedTurn("other-flight", date, "09:00:00", 50);
-        var daily = new[] { new DailyPerformanceSummary(date, 2, 45, 50) };
-        var detail = new AirportPerformanceResponse(
-            "MAN", date, date, 2, 45, 1, 1, 50, daily, [expected, unrelated]);
-        var summary = new AirportPerformanceSummary("MAN", 2, 45, 1, 1, 50, daily);
-        var otherAirport = new AirportPerformanceSummary("LGW", 1, 30, 1, 0, 100, []);
-        using var client = new HttpClient(new PerformanceResponseHandler(
-            detail, new AllAirportPerformanceResponse(date, date, [summary, otherAirport])))
-        {
-            BaseAddress = new Uri("https://localhost")
-        };
+        using var api = StartApi(
+        [
+            new("arrival", "EZY1", "MAN", "aircraftArrival", "COMPLETED", "2202-01-10T08:00:00"),
+            new("cleaning-start", "EZY1", "MAN", "aircraftCleaning", "STARTED", "2202-01-10T08:10:00"),
+            new("cleaning-end", "EZY1", "MAN", "aircraftCleaning", "COMPLETED", "2202-01-10T08:15:30"),
+            new("departure", "EZY1", "MAN", "aircraftDeparture", "COMPLETED", "2202-01-10T08:40:00")
+        ]);
 
-        var actual = await WaitForAirportTurns(client, "MAN", date, date, expected.FlightNumber);
-        var allAirports = await AllAirportPerformance(client, date, date);
+        using var response = await api.Client.GetAsync("/api/airports/MAN/performance?from=2202-01-10&to=2202-01-10");
+        response.EnsureSuccessStatusCode();
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var turn = Assert.Single(json.RootElement.GetProperty("turns").EnumerateArray());
+        var operation = Assert.Single(turn.GetProperty("operations").EnumerateArray());
 
-        Assert.Equal(2, actual.Turns.Length);
-        Assert.Equal(expected, Assert.Single(actual.Turns, turn => turn.FlightNumber == expected.FlightNumber));
-        Assert.Equal(unrelated, Assert.Single(actual.Turns, turn => turn.FlightNumber == unrelated.FlightNumber));
-        Assert.Equal(2, Assert.Single(allAirports.Airports, airport => airport.AirportCode == "MAN").TurnCount);
+        Assert.Equal("aircraftCleaning", operation.GetProperty("eventType").GetString());
+        Assert.Equal("2202-01-10T08:10:00", operation.GetProperty("startedAt").GetString());
+        Assert.Equal("2202-01-10T08:15:30", operation.GetProperty("completedAt").GetString());
+        Assert.Equal(5.5, operation.GetProperty("durationMinutes").GetDouble());
     }
 
     private static string FlightNumber() => $"TEST-{Guid.NewGuid():N}";
@@ -431,32 +421,6 @@ public sealed class BatchProcessingEndToEndTests
             durationMinutes <= targetMinutes);
     }
 
-    private static async Task<AirportPerformanceResponse> WaitForAirportTurns(
-        HttpClient client,
-        string airportCode,
-        string from,
-        string to,
-        params string[] flightNumbers)
-    {
-        var timeout = Stopwatch.StartNew();
-        AirportPerformanceResponse? performance = null;
-        while (timeout.Elapsed < TimeSpan.FromSeconds(30))
-        {
-            performance = await AirportPerformance(client, airportCode, from, to);
-            if (flightNumbers.All(flightNumber => performance.Turns.Any(
-                    turn => turn.FlightNumber == flightNumber)))
-            {
-                return performance;
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(250));
-        }
-
-        throw new TimeoutException(
-            $"Expected flights {JsonSerializer.Serialize(flightNumbers)} were not returned for {airportCode}. "
-            + $"Received {JsonSerializer.Serialize(performance?.Turns)}.");
-    }
-
     private static async Task<AirportPerformanceResponse> AirportPerformance(
         HttpClient client,
         string airportCode,
@@ -494,48 +458,6 @@ public sealed class BatchProcessingEndToEndTests
         return performance;
     }
 
-    private static async Task<AllAirportPerformanceSnapshot> WaitForAllAirportPerformance(
-        HttpClient client,
-        string from,
-        string to,
-        params (AirportPerformanceResponse Detail, string[] FlightNumbers)[] expected)
-    {
-        var timeout = Stopwatch.StartNew();
-        AllAirportPerformanceResponse? performance = null;
-        while (timeout.Elapsed < TimeSpan.FromSeconds(30))
-        {
-            performance = await AllAirportPerformance(client, from, to);
-            var details = await Task.WhenAll(expected.Select(airport =>
-                AirportPerformance(client, airport.Detail.AirportCode, from, to)));
-            var matches = expected.Zip(details).All(pair =>
-                pair.First.FlightNumbers.All(flight => pair.Second.Turns.Any(turn => turn.FlightNumber == flight))
-                && performance.Airports.Any(summary => AirportSummaryMatches(summary, pair.Second)));
-
-            if (matches)
-            {
-                return new AllAirportPerformanceSnapshot(performance, details);
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(250));
-        }
-
-        throw new TimeoutException(
-            $"All-airport summaries did not match detailed responses. "
-            + $"Expected {JsonSerializer.Serialize(expected)}; received {JsonSerializer.Serialize(performance)}.");
-    }
-
-    private static bool AirportSummaryMatches(
-        AirportPerformanceSummary summary,
-        AirportPerformanceResponse detail) =>
-        summary.AirportCode == detail.AirportCode
-        && summary.TurnCount == detail.TurnCount
-        && summary.AverageTurnMinutes == detail.AverageTurnMinutes
-        && summary.TurnsMeetingSla == detail.TurnsMeetingSla
-        && summary.TurnsMissingSla == detail.TurnsMissingSla
-        && summary.SlaCompliancePercentage == detail.SlaCompliancePercentage
-        && summary.DailyPerformance.OrderBy(day => day.Date, StringComparer.Ordinal)
-            .SequenceEqual(detail.DailyPerformance.OrderBy(day => day.Date, StringComparer.Ordinal));
-
     private sealed record TurnOperationEvent(
         string EventId,
         string FlightNumber,
@@ -565,10 +487,6 @@ public sealed class BatchProcessingEndToEndTests
         string To,
         AirportPerformanceSummary[] Airports);
 
-    private sealed record AllAirportPerformanceSnapshot(
-        AllAirportPerformanceResponse Performance,
-        IReadOnlyList<AirportPerformanceResponse> Details);
-
     private sealed record AirportPerformanceResponse(
         string AirportCode,
         string From,
@@ -589,24 +507,4 @@ public sealed class BatchProcessingEndToEndTests
         int TurnsMissingSla,
         double SlaCompliancePercentage,
         DailyPerformanceSummary[] DailyPerformance);
-
-
-    private sealed class PerformanceResponseHandler(
-        AirportPerformanceResponse detail,
-        AllAirportPerformanceResponse allAirports) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(
-            HttpRequestMessage request,
-            CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var json = request.RequestUri?.AbsolutePath == "/api/airports/performance"
-                ? JsonSerializer.Serialize(allAirports, SerializerOptions)
-                : JsonSerializer.Serialize(detail, SerializerOptions);
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(json, Encoding.UTF8, "application/json")
-            });
-        }
-    }
 }

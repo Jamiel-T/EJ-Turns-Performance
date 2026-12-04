@@ -6,14 +6,13 @@ namespace AircraftTurnsPerformance.Domain;
 internal readonly struct TurnPerformance(IReadOnlyList<AircraftTurn> turns, int targetTurnMinutes)
 {
     public AirportTurnPerformance[] Value() =>
-        turns.Where(turn => turn.To.HasValue)
-            .Select(Performance)
+        turns.Select(Performance)
             .ToArray();
 
     private AirportTurnPerformance Performance(AircraftTurn turn)
     {
-        var startTime = turn.From!.Value;
-        var departureTime = turn.To!.Value;
+        var startTime = turn.Arrival;
+        var departureTime = turn.Departure;
         var durationMinutes = (departureTime - startTime).TotalMinutes;
         return new AirportTurnPerformance(
             PerformanceFields.RequiredString(turn.FlightNumber, "flightNumber"),
@@ -29,7 +28,7 @@ internal readonly struct TurnPerformance(IReadOnlyList<AircraftTurn> turns, int 
 internal readonly struct DailyPerformance(IReadOnlyList<AircraftTurn> turns, int targetTurnMinutes)
 {
     public AirportDailyPerformance[] Value() =>
-        turns.GroupBy(turn => DateOnly.FromDateTime(turn.From!.Value))
+        turns.GroupBy(turn => DateOnly.FromDateTime(turn.Arrival))
             .OrderBy(day => day.Key)
             .Select(Performance)
             .ToArray();
@@ -38,9 +37,7 @@ internal readonly struct DailyPerformance(IReadOnlyList<AircraftTurn> turns, int
     {
         var dayTurns = day.ToArray();
         var durations = new TurnDurations(dayTurns).Value();
-        double? average = durations.Length != dayTurns.Length || durations.Length == 0
-            ? null
-            : durations.Average();
+        var average = durations.Average();
         var meeting = durations.Count(MeetsSla);
         return new AirportDailyPerformance(
             day.Key,
@@ -55,29 +52,25 @@ internal readonly struct DailyPerformance(IReadOnlyList<AircraftTurn> turns, int
 internal readonly struct TurnDurations(IReadOnlyList<AircraftTurn> turns)
 {
     public double[] Value() =>
-        turns.Where(turn => turn.To.HasValue)
-            .Select(Duration)
+        turns.Select(Duration)
             .ToArray();
 
     private static double Duration(AircraftTurn turn) =>
-        (turn.To!.Value - turn.From!.Value).TotalMinutes;
+        (turn.Departure - turn.Arrival).TotalMinutes;
 }
 
 internal readonly struct OperationPerformance(AircraftTurn turn)
 {
     public IReadOnlyList<IAirportOperationPerformance> Value() =>
-        (turn.Operations ?? [])
-            .Where(operation => operation.EventType is not null
-                || operation.StartedAt is not null
-                || operation.CompletedAt is not null)
+        turn.Operations
             .Select(Performance)
             .ToArray();
 
     private static AirportOperationPerformance Performance(AircraftTurnOperation operation)
     {
         var eventType = PerformanceFields.RequiredString(operation.EventType, "eventType");
-        var startedAt = PerformanceFields.RequiredDateTime(operation.StartedAt, "startedAt");
-        var completedAt = PerformanceFields.RequiredDateTime(operation.CompletedAt, "completedAt");
+        var startedAt = operation.StartedAt;
+        var completedAt = operation.CompletedAt;
         return new AirportOperationPerformance(
             eventType,
             PerformanceFields.TurnDateTime(startedAt),
@@ -88,17 +81,6 @@ internal readonly struct OperationPerformance(AircraftTurn turn)
 
 internal static class PerformanceFields
 {
-    public static DateTime RequiredDateTime(string? value, string fieldName)
-    {
-        value = RequiredString(value, fieldName);
-        if (!DateTime.TryParse(value, CultureInfo.InvariantCulture, out var dateTime))
-        {
-            throw new InvalidDataException($"Aircraft-turn operation {fieldName} must be a valid ISO date-time.");
-        }
-
-        return dateTime;
-    }
-
     public static string RequiredString(string? value, string fieldName)
     {
         if (string.IsNullOrWhiteSpace(value))

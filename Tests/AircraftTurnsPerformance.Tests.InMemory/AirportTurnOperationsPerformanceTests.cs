@@ -409,25 +409,13 @@ public sealed class AirportTurnOperationsPerformanceTests
             $"{date}T{arrivalTime}",
             "yyyy-MM-dd'T'HH:mm:ss",
             CultureInfo.InvariantCulture);
-        var cleaningTime = startTime.AddMinutes(10).ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
-        return new AircraftTurn
-        {
-            EventId = $"{flightNumber}-arrival",
-            FlightNumber = flightNumber,
-            AirportCode = airportCode,
-            From = startTime,
-            To = startTime.AddMinutes(durationMinutes),
-            Operations =
-            [
-                new AircraftTurnOperation
-                {
-                    EventId = $"{flightNumber}-cleaning",
-                    EventType = "aircraftCleaning",
-                    StartedAt = cleaningTime,
-                    CompletedAt = cleaningTime
-                }
-            ]
-        };
+        var cleaningTime = startTime.AddMinutes(10);
+        return new AircraftTurn(
+            flightNumber,
+            airportCode,
+            startTime,
+            startTime.AddMinutes(durationMinutes),
+            [new AircraftTurnOperation("aircraftCleaning", cleaningTime, cleaningTime)]);
     }
 
     private static Task PublishTurns(

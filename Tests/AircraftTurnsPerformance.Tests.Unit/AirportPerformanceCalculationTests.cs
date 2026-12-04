@@ -1,4 +1,5 @@
 using AircraftTurnsPerformance.Domain;
+using System.Collections.Immutable;
 
 namespace AircraftTurnsPerformance.Tests.Unit;
 
@@ -10,7 +11,6 @@ public sealed class AirportPerformanceCalculationTests
         var turns = new[]
         {
             Turn("boundary", "2202-01-01T08:00:00", "2202-01-01T08:42:00"),
-            Turn("incomplete", "2202-01-01T09:00:00", null),
             Turn("late", "2202-01-01T10:00:00", "2202-01-01T10:43:00")
         };
 
@@ -45,31 +45,30 @@ public sealed class AirportPerformanceCalculationTests
     }
 
     [Fact]
-    public void daily_performance_groups_and_sorts_days_and_marks_incomplete_averages()
+    public void daily_performance_groups_and_sorts_days()
     {
         var turns = new[]
         {
             Turn("later", "2202-01-02T08:00:00", "2202-01-02T08:42:00"),
             Turn("first", "2202-01-01T08:00:00", "2202-01-01T08:40:00"),
-            Turn("missing", "2202-01-01T09:00:00", null),
+            Turn("second", "2202-01-01T09:00:00", "2202-01-01T09:50:00"),
             Turn("late", "2202-01-02T09:00:00", "2202-01-02T09:52:00")
         };
 
         var result = new DailyPerformance(turns, 42).Value();
 
         Assert.Collection(result,
-            day => Assert.Equal(new AirportDailyPerformance(new DateOnly(2202, 1, 1), 2, null, 50), day),
+            day => Assert.Equal(new AirportDailyPerformance(new DateOnly(2202, 1, 1), 2, 45, 50), day),
             day => Assert.Equal(new AirportDailyPerformance(new DateOnly(2202, 1, 2), 2, 47, 50), day));
         Assert.Empty(new DailyPerformance([], 42).Value());
     }
 
     [Fact]
-    public void turn_durations_ignores_missing_departures_and_keeps_fractional_minutes()
+    public void turn_durations_keep_fractional_minutes()
     {
         var turns = new[]
         {
             Turn("first", "2202-01-01T08:00:00", "2202-01-01T08:40:30"),
-            Turn("missing", "2202-01-01T09:00:00", null),
             Turn("second", "2202-01-01T10:00:00", "2202-01-01T10:20:00")
         };
 
@@ -80,10 +79,9 @@ public sealed class AirportPerformanceCalculationTests
     }
 
     [Fact]
-    public void operation_performance_filters_empty_entries_and_calculates_duration()
+    public void operation_performance_calculates_duration()
     {
         var turn = Turn("flight", "2202-01-01T08:00:00", "2202-01-01T08:42:00",
-            new AircraftTurnOperation(),
             Operation("cleaning", "2202-01-01T08:10:00", "2202-01-01T08:15:30"));
 
         var result = new OperationPerformance(turn).Value();
@@ -93,22 +91,20 @@ public sealed class AirportPerformanceCalculationTests
         Assert.Equal("2202-01-01T08:10:00", operation.StartedAt);
         Assert.Equal("2202-01-01T08:15:30", operation.CompletedAt);
         Assert.Equal(5.5, operation.DurationMinutes);
-        Assert.Empty(new OperationPerformance(new AircraftTurn { Operations = null }).Value());
+        Assert.Empty(new OperationPerformance(Turn("flight", "2202-01-01T08:00:00", "2202-01-01T08:42:00")).Value());
     }
 
     [Theory]
-    [InlineData(null, "2202-01-01T08:10:00", "2202-01-01T08:15:00", "eventType")]
-    [InlineData("cleaning", "invalid", "2202-01-01T08:15:00", "startedAt")]
-    [InlineData("cleaning", "2202-01-01T08:10:00", null, "completedAt")]
-    public void operation_performance_rejects_incomplete_or_invalid_operations(
-        string? eventType, string? startedAt, string? completedAt, string field)
+    [InlineData("")]
+    [InlineData(" ")]
+    public void operation_performance_rejects_empty_event_types(string eventType)
     {
         var turn = Turn("flight", "2202-01-01T08:00:00", "2202-01-01T08:42:00",
-            Operation(eventType, startedAt, completedAt));
+            Operation(eventType, "2202-01-01T08:10:00", "2202-01-01T08:15:00"));
 
         var exception = Assert.Throws<InvalidDataException>(() => new OperationPerformance(turn).Value());
 
-        Assert.Contains(field, exception.Message);
+        Assert.Contains("eventType", exception.Message);
     }
 
     [Fact]
@@ -173,22 +169,18 @@ public sealed class AirportPerformanceCalculationTests
         new(new AirportTurns(repository, airports), airports);
 
     private static AircraftTurn Turn(
-        string flight, string from, string? to, params AircraftTurnOperation[] operations) =>
+        string flight, string from, string to, params AircraftTurnOperation[] operations) =>
         Turn(flight, from, to, "MAN", operations);
 
     private static AircraftTurn Turn(
-        string flight, string from, string? to, string airport, params AircraftTurnOperation[] operations) =>
-        new()
-        {
-            FlightNumber = flight,
-            AirportCode = airport,
-            From = DateTime.Parse(from, System.Globalization.CultureInfo.InvariantCulture),
-            To = to is null ? null : DateTime.Parse(to, System.Globalization.CultureInfo.InvariantCulture),
-            Operations = [.. operations]
-        };
+        string flight, string from, string to, string airport, params AircraftTurnOperation[] operations) =>
+        new(flight, airport, Time(from), Time(to), operations.ToImmutableArray());
 
-    private static AircraftTurnOperation Operation(string? type, string? startedAt, string? completedAt) =>
-        new() { EventType = type, StartedAt = startedAt, CompletedAt = completedAt };
+    private static AircraftTurnOperation Operation(string type, string startedAt, string completedAt) =>
+        new(type, Time(startedAt), Time(completedAt));
+
+    private static DateTime Time(string value) =>
+        DateTime.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
 
     private sealed class TestAirports(Airport[] airports, bool singleLookupAvailable = true) : IAirports
     {
@@ -218,7 +210,7 @@ public sealed class AirportPerformanceCalculationTests
             RequestedAirportCodes.Add(airportCode);
             IReadOnlyList<AircraftTurn> result = turns
                 .Where(turn => turn.AirportCode == airportCode
-                    && turn.From >= startTimeFrom && turn.From <= startTimeTo)
+                    && turn.Arrival >= startTimeFrom && turn.Arrival <= startTimeTo)
                 .ToArray();
             return Task.FromResult(result);
         }

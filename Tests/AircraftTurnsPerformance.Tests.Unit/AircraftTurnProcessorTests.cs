@@ -5,9 +5,6 @@ using AircraftTurnsPerformance.Batch;
 
 namespace AircraftTurnsPerformance.Tests.Unit;
 
-using AircraftTurn = AircraftTurnsPerformance.Batch.AircraftTurn;
-using AircraftTurnOperation = AircraftTurnsPerformance.Batch.AircraftTurnOperation;
-
 public sealed class AircraftTurnProcessorTests
 {
     [Fact]
@@ -31,8 +28,8 @@ public sealed class AircraftTurnProcessorTests
         Assert.Equal("MAN", turn.AirportCode);
         Assert.Equal(At("08:00:00"), turn.Arrival);
         Assert.Equal(At("08:40:00"), turn.Departure);
-        Assert.Equal(DateTimeKind.Unspecified, turn.Arrival!.Value.Kind);
-        Assert.Equal(
+        Assert.Equal(DateTimeKind.Unspecified, turn.Arrival.Kind);
+        Assert.Equal<AircraftTurnOperation>(
             [
                 new AircraftTurnOperation("aircraftCleaning", At("08:10:00"), At("08:20:00")),
                 new AircraftTurnOperation("aircraftCleaning", At("08:11:00"), At("08:25:00"))

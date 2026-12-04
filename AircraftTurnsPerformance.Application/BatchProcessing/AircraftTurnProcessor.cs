@@ -30,7 +30,7 @@ public sealed class AircraftTurnProcessor(ILogger<AircraftTurnProcessor> logger)
             .DistinctBy(turnEvent => turnEvent.EventId, StringComparer.Ordinal)
             .GroupBy(turnEvent => (turnEvent.FlightNumber, turnEvent.AirportCode))
             .SelectMany(g => AircraftTurns(g.Key.FlightNumber, g.Key.AirportCode, g))
-            .OrderBy(turn => turn.Arrival ?? turn.Departure)
+            .OrderBy(turn => turn.Arrival)
             .ThenBy(turn => turn.FlightNumber, StringComparer.Ordinal)
             .ThenBy(turn => turn.AirportCode, StringComparer.Ordinal)
             .ToArray();
@@ -97,7 +97,7 @@ public sealed class AircraftTurnProcessor(ILogger<AircraftTurnProcessor> logger)
             airportCode,
             missing);
 
-    private static AircraftTurnOperation[] CompletedOperations(IEnumerable<TurnOperationEvent> events) =>
+    private static ImmutableArray<AircraftTurnOperation> CompletedOperations(IEnumerable<TurnOperationEvent> events) =>
         events
             .GroupBy(turnEvent => turnEvent.EventType)
             .SelectMany(operation => operation
@@ -109,7 +109,7 @@ public sealed class AircraftTurnProcessor(ILogger<AircraftTurnProcessor> logger)
                         started.EventDateTime,
                         completed.EventDateTime)))
             .OrderBy(operation => operation.StartedAt)
-            .ToArray();
+            .ToImmutableArray();
 
     private static bool IsBoundary(TurnOperationEvent turnEvent, string eventType) =>
         turnEvent.EventType == eventType && turnEvent.State == "COMPLETED";

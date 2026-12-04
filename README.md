@@ -82,6 +82,9 @@ as an arrival belongs to the turn that arrival starts.
 
 The solution has no database; turns are built in memory from the input events.
 `ProcessAsync` returns the turns directly and does not write to a database.
+The processor and repository share an immutable turn record with required
+arrival and departure times and typed operation timestamps; only complete turns
+are constructed.
 
 Run the in-memory processor tests with:
 
