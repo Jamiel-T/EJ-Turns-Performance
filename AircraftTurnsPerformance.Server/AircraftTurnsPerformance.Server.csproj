@@ -20,4 +20,8 @@
     <ProjectReference Include="..\AircraftTurnsPerformance.ServiceDefaults\AircraftTurnsPerformance.ServiceDefaults.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Folder Include="Controllers\" />
+  </ItemGroup>
+
 </Project>

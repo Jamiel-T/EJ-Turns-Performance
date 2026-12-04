@@ -577,16 +577,11 @@ public sealed class BatchProcessingEndToEndTests
         while (timeout.Elapsed < TimeSpan.FromSeconds(30))
         {
             performance = await AllAirportPerformance(client, from, to);
-            var matches = true;
-            var details = new List<AirportPerformanceResponse>();
-            foreach (var airport in expected)
-            {
-                var detail = await AirportPerformance(client, airport.Detail.AirportCode, from, to);
-                details.Add(detail);
-                matches &= airport.FlightNumbers.All(flight =>
-                        detail.Turns.Any(turn => turn.FlightNumber == flight))
-                    && performance.Airports.Any(summary => AirportSummaryMatches(summary, detail));
-            }
+            var details = await Task.WhenAll(expected.Select(airport =>
+                AirportPerformance(client, airport.Detail.AirportCode, from, to)));
+            var matches = expected.Zip(details).All(pair =>
+                pair.First.FlightNumbers.All(flight => pair.Second.Turns.Any(turn => turn.FlightNumber == flight))
+                && performance.Airports.Any(summary => AirportSummaryMatches(summary, pair.Second)));
 
             if (matches)
             {

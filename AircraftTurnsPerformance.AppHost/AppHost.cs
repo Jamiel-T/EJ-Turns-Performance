@@ -1,5 +1,7 @@
 var builder = DistributedApplication.CreateBuilder(args);
 
-builder.AddProject<Projects.AircraftTurnsPerformance_Server>("aircraftturnsperformance-server");
+builder.AddDotnetProject(
+    "aircraftturnsperformance-server",
+    @"..\AircraftTurnsPerformance.Server\AircraftTurnsPerformance.Server.csproj");
 
 builder.Build().Run();

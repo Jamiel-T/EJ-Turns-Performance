@@ -1,4 +1,3 @@
-
 namespace AircraftTurnsPerformance.Server;
 
 public class Program
