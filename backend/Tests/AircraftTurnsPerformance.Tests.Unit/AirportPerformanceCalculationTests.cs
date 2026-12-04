@@ -35,16 +35,6 @@ public sealed class AirportPerformanceCalculationTests
     }
 
     [Fact]
-    public void turn_performance_rejects_missing_flight_number()
-    {
-        var turns = new[] { Turn(" ", "2202-01-01T08:00:00", "2202-01-01T08:42:00") };
-
-        var exception = Assert.Throws<InvalidDataException>(() => new TurnPerformance(turns, 42).Value());
-
-        Assert.Contains("flightNumber", exception.Message);
-    }
-
-    [Fact]
     public void daily_performance_groups_and_sorts_days()
     {
         var turns = new[]
@@ -92,19 +82,6 @@ public sealed class AirportPerformanceCalculationTests
         Assert.Equal(Time("2202-01-01T08:15:30.1234567"), operation.CompletedAt);
         Assert.Equal(5.5, operation.DurationMinutes);
         Assert.Empty(new OperationPerformance(Turn("flight", "2202-01-01T08:00:00", "2202-01-01T08:42:00")).Value());
-    }
-
-    [Theory]
-    [InlineData("")]
-    [InlineData(" ")]
-    public void operation_performance_rejects_empty_event_types(string eventType)
-    {
-        var turn = Turn("flight", "2202-01-01T08:00:00", "2202-01-01T08:42:00",
-            Operation(eventType, "2202-01-01T08:10:00", "2202-01-01T08:15:00"));
-
-        var exception = Assert.Throws<InvalidDataException>(() => new OperationPerformance(turn).Value());
-
-        Assert.Contains("eventType", exception.Message);
     }
 
     [Fact]

@@ -18,6 +18,9 @@ public sealed class AirportTurnOperationsPerformanceTests
     [Theory]
     [InlineData("{}")]
     [InlineData("""[{"eventId":"evt-1"}]""")]
+    [InlineData("""[{"eventId":"evt-1","flightNumber":" ","airportCode":"MAN","eventType":"aircraftArrival","state":"COMPLETED","eventDateTime":"2026-03-29T01:30:00"}]""")]
+    [InlineData("""[{"eventId":"evt-1","flightNumber":"EZY1","airportCode":"MAN","eventType":"","state":"COMPLETED","eventDateTime":"2026-03-29T01:30:00"}]""")]
+    [InlineData("""[{"eventId":"evt-1","flightNumber":"EZY1","airportCode":"MAN","eventType":" ","state":"COMPLETED","eventDateTime":"2026-03-29T01:30:00"}]""")]
     [InlineData("""[{"eventId":"evt-1","flightNumber":"EZY1","airportCode":"MAN","eventType":"aircraftArrival","state":"COMPLETED","eventDateTime":"2026-03-29T01:30:00Z"}]""")]
     [InlineData("""[{"eventId":"evt-1","flightNumber":"EZY1","airportCode":"MAN","eventType":"aircraftArrival","state":"COMPLETED","eventDateTime":"2026-03-29T01:30:00+01:00"}]""")]
     public async Task event_reader_rejects_invalid_input(string json)
