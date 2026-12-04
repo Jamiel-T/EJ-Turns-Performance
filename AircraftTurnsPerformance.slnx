@@ -6,7 +6,6 @@
   </Folder>
   <Project Path="AircraftTurnsPerformance.AppHost/AircraftTurnsPerformance.AppHost.csproj" />
   <Project Path="AircraftTurnsPerformance.Application/AircraftTurnsPerformance.Application.csproj" />
-  <Project Path="AircraftTurnsPerformance.Batch/AircraftTurnsPerformance.Batch.csproj" />
   <Project Path="aircraftturnsperformance.client/aircraftturnsperformance.client.esproj">
     <Build />
   </Project>

@@ -1,8 +1,9 @@
 using System.Collections.Immutable;
+using Microsoft.Extensions.Logging;
 
 namespace AircraftTurnsPerformance.Batch;
 
-public sealed class AircraftTurnProcessor(TextWriter errorOutput)
+public sealed class AircraftTurnProcessor(ILogger<AircraftTurnProcessor> logger)
 {
     public async Task<IReadOnlyList<AircraftTurn>> ProcessAsync(
         Stream input,
@@ -14,7 +15,7 @@ public sealed class AircraftTurnProcessor(TextWriter errorOutput)
             .GroupBy(turnEvent => turnEvent.EventId, StringComparer.Ordinal)
             .Where(duplicates => duplicates.Skip(1).Any())
             .Select(duplicates => duplicates.Key);
-        await errorOutput.WriteAsync(string.Concat(duplicateIds.Select(DuplicateMessage)));
+        duplicateIds.ToList().ForEach(eventId => logger.LogError("Duplicate turn-operation event {EventId} in input", eventId));
         return orderedEvents
             .DistinctBy(turnEvent => turnEvent.EventId, StringComparer.Ordinal)
             .GroupBy(turnEvent => (turnEvent.FlightNumber, turnEvent.AirportCode))
@@ -24,9 +25,6 @@ public sealed class AircraftTurnProcessor(TextWriter errorOutput)
             .ThenBy(turn => turn.AirportCode, StringComparer.Ordinal)
             .ToArray();
     }
-
-    private static string DuplicateMessage(string eventId) =>
-        $"Error: duplicate turn-operation event {eventId} in input.{Environment.NewLine}";
 
     private static IEnumerable<AircraftTurn> AircraftTurns(string flightNumber, string airportCode, IEnumerable<TurnOperationEvent> events)
     {

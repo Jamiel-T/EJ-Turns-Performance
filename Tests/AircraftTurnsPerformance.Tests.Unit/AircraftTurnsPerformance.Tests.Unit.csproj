@@ -18,7 +18,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\AircraftTurnsPerformance.Batch\AircraftTurnsPerformance.Batch.csproj" />
+    <ProjectReference Include="..\..\AircraftTurnsPerformance.Application\AircraftTurnsPerformance.Application.csproj" />
     <ProjectReference Include="..\..\AircraftTurnsPerformance.Domain\AircraftTurnsPerformance.Domain.csproj" />
     <Using Include="Xunit" />
   </ItemGroup>

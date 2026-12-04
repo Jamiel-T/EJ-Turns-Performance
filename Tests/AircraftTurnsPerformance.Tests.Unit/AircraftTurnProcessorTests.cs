@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 using AircraftTurnsPerformance.Batch;
 
 namespace AircraftTurnsPerformance.Tests.Unit;
@@ -22,9 +23,9 @@ public sealed class AircraftTurnProcessorTests
             Event("clean-2-start", "aircraftCleaning", "STARTED", "08:11:00"),
             Event("clean-1-start", "aircraftCleaning", "STARTED", "08:10:00")
         };
-        using var errors = new StringWriter();
+        var logger = new CapturingLogger();
 
-        var turn = Assert.Single(await Process(events, errors));
+        var turn = Assert.Single(await Process(events, logger));
 
         Assert.Equal("EZY1", turn.FlightNumber);
         Assert.Equal("MAN", turn.AirportCode);
@@ -37,7 +38,7 @@ public sealed class AircraftTurnProcessorTests
                 new AircraftTurnOperation("aircraftCleaning", At("08:11:00"), At("08:25:00"))
             ],
             turn.Operations);
-        Assert.Contains("duplicate turn-operation event arrival", errors.ToString());
+        Assert.Contains("Duplicate turn-operation event arrival", string.Join(Environment.NewLine, logger.Messages));
     }
 
     [Fact]
@@ -86,9 +87,8 @@ public sealed class AircraftTurnProcessorTests
     public async Task rejects_invalid_input(string json)
     {
         using var input = new MemoryStream(Encoding.UTF8.GetBytes(json));
-        using var errors = new StringWriter();
 
-        await Assert.ThrowsAsync<InvalidDataException>(() => new AircraftTurnProcessor(errors).ProcessAsync(input));
+        await Assert.ThrowsAsync<InvalidDataException>(() => new AircraftTurnProcessor(new CapturingLogger()).ProcessAsync(input));
     }
 
     [Fact]
@@ -99,14 +99,14 @@ public sealed class AircraftTurnProcessorTests
 
     private static async Task<IReadOnlyList<AircraftTurn>> Process(
         IEnumerable<TurnOperationEvent> events,
-        TextWriter? errors = null)
+        CapturingLogger? logger = null)
     {
         var json = JsonSerializer.Serialize(events, new JsonSerializerOptions
         {
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase
         });
         using var input = new MemoryStream(Encoding.UTF8.GetBytes(json));
-        return await new AircraftTurnProcessor(errors ?? TextWriter.Null).ProcessAsync(input);
+        return await new AircraftTurnProcessor(logger ?? new CapturingLogger()).ProcessAsync(input);
     }
 
     private static TurnOperationEvent Event(
@@ -123,4 +123,17 @@ public sealed class AircraftTurnProcessorTests
             $"2026-03-29T{time}",
             "yyyy-MM-dd'T'HH:mm:ss",
             System.Globalization.CultureInfo.InvariantCulture);
+
+    private sealed class CapturingLogger : ILogger<AircraftTurnProcessor>
+    {
+        public List<string> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Messages.Add(formatter(state, exception));
+    }
 }

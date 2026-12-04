@@ -4,17 +4,7 @@ The solution has no database; turns are built in memory from the input events.
 
 ## In-memory batch processing
 
-Run the batch processor with the path to a JSON array of turn events:
-
-```powershell
-dotnet run --project .\AircraftTurnsPerformance.Batch\AircraftTurnsPerformance.Batch.csproj -- <turn-events.json>
-```
-
-It reads the entire file, orders events by airport-local `eventDateTime` and
-removes duplicate `eventId` values, keeping the earliest event and reporting
-duplicates to standard error. It returns turns as JSON on standard output and
-does not write to the database. `AircraftTurnProcessor.ProcessAsync` also returns
-the turns directly for in-process callers.
+`AircraftTurnProcessor` (in the Application project) reads the entire event file, orders events by airport-local `eventDateTime` and removes duplicate `eventId` values, keeping the earliest event and logging each duplicate as an error through `ILogger`. `ProcessAsync` returns the turns directly and does not write to a database.
 
 Completed arrivals and departures define turns separately for each flight and
 airport. Consecutive arrivals split the turn at the later arrival; unmatched

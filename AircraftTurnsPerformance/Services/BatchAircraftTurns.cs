@@ -3,10 +3,10 @@ using AircraftTurnsPerformance.Batch;
 
 namespace AircraftTurnsPerformance.Services;
 
-public sealed class BatchAircraftTurns(IConfiguration configuration) : IAircraftTurnsRepository
+public sealed class BatchAircraftTurns(IConfiguration configuration, ILogger<AircraftTurnProcessor> logger) : IAircraftTurnsRepository
 {
     private const string DateTimeFormat = "yyyy-MM-dd'T'HH:mm:ss";
-    private readonly Lazy<Task<IReadOnlyList<AircraftTurn>>> _turns = new(() => Load(configuration));
+    private readonly Lazy<Task<IReadOnlyList<AircraftTurn>>> _turns = new(() => Load(configuration, logger));
 
     public async Task<IReadOnlyList<AircraftTurn>> CompletedTurns(
         string airportCode,
@@ -18,11 +18,11 @@ public sealed class BatchAircraftTurns(IConfiguration configuration) : IAircraft
             .Where(turn => turn.From >= startTimeFrom && turn.From <= startTimeTo)
             .ToArray();
 
-    private static async Task<IReadOnlyList<AircraftTurn>> Load(IConfiguration configuration)
+    private static async Task<IReadOnlyList<AircraftTurn>> Load(IConfiguration configuration, ILogger<AircraftTurnProcessor> logger)
     {
         var path = configuration["TurnEventsPath"] ?? Path.Combine(AppContext.BaseDirectory, "turn-events.json");
         await using var input = File.OpenRead(path);
-        var turns = await new AircraftTurnProcessor(Console.Error).ProcessAsync(input);
+        var turns = await new AircraftTurnProcessor(logger).ProcessAsync(input);
         return turns
             .Where(turn => turn.Arrival is not null && turn.Departure is not null)
             .Select(CompletedTurn)
