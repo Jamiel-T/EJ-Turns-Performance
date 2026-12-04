@@ -17,7 +17,6 @@
     <ProjectReference Include="..\aircraftturnsperformance.client\aircraftturnsperformance.client.esproj">
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
     </ProjectReference>
-    <ProjectReference Include="..\AircraftTurnsPerformance.ServiceDefaults\AircraftTurnsPerformance.ServiceDefaults.csproj" />
   </ItemGroup>
 
   <ItemGroup>

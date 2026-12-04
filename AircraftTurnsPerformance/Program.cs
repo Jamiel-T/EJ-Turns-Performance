@@ -12,7 +12,6 @@ public class Program
     public static async Task Main(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
-        builder.AddServiceDefaults();
 
         builder.Services.AddSingleton<IAircraftTurnsRepository, BatchAircraftTurns>();
         builder.Services.AddScoped<AirportTurns>();
@@ -35,8 +34,6 @@ public class Program
         builder.Services.AddOpenApi();
 
         var app = builder.Build();
-
-        app.MapDefaultEndpoints();
 
         // Configure the HTTP request pipeline.
         if (app.Environment.IsDevelopment())

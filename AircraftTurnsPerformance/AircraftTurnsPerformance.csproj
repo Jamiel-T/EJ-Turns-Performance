@@ -20,7 +20,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\AircraftTurnsPerformance.Domain\AircraftTurnsPerformance.Domain.csproj" />
-    <ProjectReference Include="..\AircraftTurnsPerformance.ServiceDefaults\AircraftTurnsPerformance.ServiceDefaults.csproj" />
   </ItemGroup>
 
 </Project>

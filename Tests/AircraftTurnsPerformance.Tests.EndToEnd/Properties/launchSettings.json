@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "AircraftTurnsPerformance.Tests.EndToEnd": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      },
+      "applicationUrl": "https://localhost:49794;http://localhost:49795"
+    }
+  }
+}
