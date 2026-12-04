@@ -17,8 +17,9 @@ dotnet test ./Tests/AircraftTurnsPerformance.Tests.Unit/AircraftTurnsPerformance
 ```
 
 The `AircraftTurnsPerformance` API loads `turn-events.json` (copied next to the
-API; override with the `TurnEventsPath` setting) through the batch processor on
-first request and serves performance from the complete turns in memory.
+API; override with the `TurnEventsPath` setting) through the batch processor at
+startup and serves performance from the complete turns in memory. The API does not
+start if the file is missing or invalid.
 
 ## Running locally
 

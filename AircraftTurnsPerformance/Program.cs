@@ -1,5 +1,6 @@
 
 using System.Text.Json;
+using AircraftTurnsPerformance.Batch;
 using AircraftTurnsPerformance.Services;
 using AircraftTurnsPerformance.Domain;
 
@@ -9,11 +10,17 @@ public class Program
 {
     private const string FrontendCorsPolicy = "Frontend";
 
+    private static BatchAircraftTurns LoadTurns(IServiceProvider services) =>
+        BatchAircraftTurns.Load(
+            services.GetRequiredService<IConfiguration>(),
+            services.GetRequiredService<ILogger<AircraftTurnProcessor>>(),
+            CancellationToken.None).GetAwaiter().GetResult();
+
     public static async Task Main(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
 
-        builder.Services.AddSingleton<IAircraftTurnsRepository, BatchAircraftTurns>();
+        builder.Services.AddSingleton<IAircraftTurnsRepository>(LoadTurns);
         builder.Services.AddScoped<AirportTurns>();
         builder.Services.AddSingleton<IAirports, FileAirports>();
         builder.Services.AddScoped<AirportsPerformance>();
@@ -34,6 +41,9 @@ public class Program
         builder.Services.AddOpenApi();
 
         var app = builder.Build();
+
+        // Resolve eagerly so a missing or invalid events file stops startup.
+        app.Services.GetRequiredService<IAircraftTurnsRepository>();
 
         // Configure the HTTP request pipeline.
         if (app.Environment.IsDevelopment())
