@@ -5,6 +5,9 @@ namespace AircraftTurnsPerformance.Batch;
 
 public sealed class AircraftTurnProcessor(ILogger<AircraftTurnProcessor> logger)
 {
+    private const string AircraftArrival = "aircraftArrival";
+    private const string AircraftDeparture = "aircraftDeparture";
+
     public async Task<IReadOnlyList<AircraftTurn>> ProcessAsync(
         Stream input,
         CancellationToken cancellationToken = default)
@@ -32,7 +35,7 @@ public sealed class AircraftTurnProcessor(ILogger<AircraftTurnProcessor> logger)
 
         while (orderedEvents.Any())
         {
-            var arrivalIndex = orderedEvents.FindIndex(e => e.EventType == "aircraftArrival");
+            var arrivalIndex = orderedEvents.FindIndex(e => e.EventType == AircraftArrival);
             if (arrivalIndex < 0)
             {
                 LogSkipped(flightNumber, airportCode, orderedEvents, "arrival");
@@ -46,8 +49,8 @@ public sealed class AircraftTurnProcessor(ILogger<AircraftTurnProcessor> logger)
                 continue;
             }
 
-            var nextArrivalIndex = orderedEvents.FindIndex(1, e => e.EventType == "aircraftArrival");
-            var departureIndex = orderedEvents.FindIndex(1, e => e.EventType == "aircraftDeparture");
+            var nextArrivalIndex = orderedEvents.FindIndex(1, e => e.EventType == AircraftArrival);
+            var departureIndex = orderedEvents.FindIndex(1, e => e.EventType == AircraftDeparture);
 
             if (nextArrivalIndex >= 0 && (departureIndex < 0 || nextArrivalIndex < departureIndex))
             {
@@ -106,7 +109,7 @@ public sealed class AircraftTurnProcessor(ILogger<AircraftTurnProcessor> logger)
 
     // Tie-break for equal timestamps: a departure closes its turn before an arrival opens the next, and other events follow both.
     private static int BoundaryOrder(TurnOperationEvent turnEvent) =>
-        IsBoundary(turnEvent, "aircraftDeparture") ? 0
-        : IsBoundary(turnEvent, "aircraftArrival") ? 1
+        IsBoundary(turnEvent, AircraftDeparture) ? 0
+        : IsBoundary(turnEvent, AircraftArrival) ? 1
         : 2;
 }
