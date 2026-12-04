@@ -4,6 +4,9 @@ using AircraftTurnsPerformance.Batch;
 
 namespace AircraftTurnsPerformance.Tests.Unit;
 
+using AircraftTurn = AircraftTurnsPerformance.Batch.AircraftTurn;
+using AircraftTurnOperation = AircraftTurnsPerformance.Batch.AircraftTurnOperation;
+
 public sealed class AircraftTurnProcessorTests
 {
     [Fact]

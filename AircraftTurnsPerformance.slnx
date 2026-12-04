@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/Tests/">
     <Project Path="Tests/AircraftTurnsPerformance.Tests.EndToEnd/AircraftTurnsPerformance.Tests.EndToEnd.csproj" />
+    <Project Path="Tests/AircraftTurnsPerformance.Tests.InMemory/AircraftTurnsPerformance.Tests.InMemory.csproj" />
     <Project Path="Tests/AircraftTurnsPerformance.Tests.Unit/AircraftTurnsPerformance.Tests.Unit.csproj" />
   </Folder>
   <Project Path="AircraftTurnsPerformance.AppHost/AircraftTurnsPerformance.AppHost.csproj" />
