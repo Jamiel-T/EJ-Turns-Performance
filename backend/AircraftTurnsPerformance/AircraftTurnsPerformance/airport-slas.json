@@ -1,0 +1,22 @@
+[
+  {
+    "airportCode": "LGW",
+    "targetTurnMinutes": 40
+  },
+  {
+    "airportCode": "LTN",
+    "targetTurnMinutes": 35
+  },
+  {
+    "airportCode": "MAN",
+    "targetTurnMinutes": 42
+  },
+  {
+    "airportCode": "BRS",
+    "targetTurnMinutes": 38
+  },
+  {
+    "airportCode": "AMS",
+    "targetTurnMinutes": 45
+  }
+]

@@ -1,0 +1,6 @@
+@AircraftTurnsPerformance_HostAddress = http://localhost:5116
+
+GET {{AircraftTurnsPerformance_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
