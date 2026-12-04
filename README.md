@@ -25,4 +25,4 @@ API; override with the `TurnEventsPath` setting) through the batch processor on
 first request and serves performance from the complete turns in memory. Run it
 with the AppHost or `dotnet run --project .\AircraftTurnsPerformance`.
 
-The end-to-end tests specify a batch workflow that is not implemented yet.
+The end-to-end tests host the real API in-process. Each test writes its turn events to a temporary file and points `TurnEventsPath` at it, so no database, running server or separate processing step is needed.

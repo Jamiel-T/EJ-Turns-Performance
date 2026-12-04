@@ -26,15 +26,28 @@ public sealed class AircraftTurnProcessor(ILogger<AircraftTurnProcessor> logger)
             .ToArray();
     }
 
-    private static IEnumerable<AircraftTurn> AircraftTurns(string flightNumber, string airportCode, IEnumerable<TurnOperationEvent> events)
+    private IEnumerable<AircraftTurn> AircraftTurns(string flightNumber, string airportCode, IEnumerable<TurnOperationEvent> events)
     {
-
         var orderedEvents = events.OrderBy(turnEvent => turnEvent.EventDateTime).ThenBy(BoundaryOrder).ToList();
 
         while (orderedEvents.Any())
         {
             var arrivalIndex = orderedEvents.FindIndex(e => e.EventType == "aircraftArrival");
-            var departureIndex = orderedEvents.FindIndex(e => e.EventType == "aircraftDeparture");
+            var departureIndex = arrivalIndex < 0
+                ? -1
+                : orderedEvents.FindIndex(arrivalIndex + 1, e => e.EventType == "aircraftDeparture");
+
+            if (departureIndex < 0)
+            {
+                LogSkipped(flightNumber, airportCode, orderedEvents, arrivalIndex < 0 ? "arrival" : "departure");
+                yield break;
+            }
+
+            if (arrivalIndex > 0)
+            {
+                LogSkipped(flightNumber, airportCode, orderedEvents.Take(arrivalIndex), "arrival");
+            }
+
             var intermediateOperationEvents = orderedEvents.Slice(arrivalIndex + 1, departureIndex - arrivalIndex - 1);
             var intermediateOperations = CompletedOperations(intermediateOperationEvents);
 
@@ -44,6 +57,13 @@ public sealed class AircraftTurnProcessor(ILogger<AircraftTurnProcessor> logger)
         }
     }
 
+    private void LogSkipped(string flightNumber, string airportCode, IEnumerable<TurnOperationEvent> skipped, string missing) =>
+        logger.LogWarning(
+            "Skipped events {EventIds} for flight {FlightNumber} at {AirportCode}: no complete turn, missing {Missing}",
+            string.Join(", ", skipped.Select(turnEvent => turnEvent.EventId)),
+            flightNumber,
+            airportCode,
+            missing);
 
     private static AircraftTurnOperation[] CompletedOperations(IEnumerable<TurnOperationEvent> events) =>
         events

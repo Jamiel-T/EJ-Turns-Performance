@@ -92,9 +92,65 @@ public sealed class AircraftTurnProcessorTests
     }
 
     [Fact]
+    public async Task skips_and_logs_events_without_an_arrival()
+    {
+        var logger = new CapturingLogger();
+
+        var turns = await Process(
+        [
+            Event("departure", "aircraftDeparture", "COMPLETED", "08:40:00"),
+            Event("other-arrival", "aircraftArrival", "COMPLETED", "08:00:00", flight: "EZY2"),
+            Event("other-departure", "aircraftDeparture", "COMPLETED", "08:30:00", flight: "EZY2")
+        ], logger);
+
+        Assert.Equal("EZY2", Assert.Single(turns).FlightNumber);
+        AssertSkipped(logger, "departure", "EZY1", "arrival");
+    }
+
+    [Fact]
+    public async Task skips_and_logs_an_arrival_without_a_departure()
+    {
+        var logger = new CapturingLogger();
+
+        var turns = await Process(
+        [
+            Event("first-arrival", "aircraftArrival", "COMPLETED", "08:00:00"),
+            Event("first-departure", "aircraftDeparture", "COMPLETED", "08:40:00"),
+            Event("second-arrival", "aircraftArrival", "COMPLETED", "10:00:00")
+        ], logger);
+
+        Assert.Equal(At("08:00:00"), Assert.Single(turns).Arrival);
+        AssertSkipped(logger, "second-arrival", "EZY1", "departure");
+    }
+
+    [Fact]
+    public async Task logs_a_departure_that_precedes_the_first_arrival()
+    {
+        var logger = new CapturingLogger();
+
+        var turns = await Process(
+        [
+            Event("orphan-departure", "aircraftDeparture", "COMPLETED", "07:00:00"),
+            Event("arrival", "aircraftArrival", "COMPLETED", "08:00:00"),
+            Event("departure", "aircraftDeparture", "COMPLETED", "08:40:00")
+        ], logger);
+
+        Assert.Equal(At("08:00:00"), Assert.Single(turns).Arrival);
+        AssertSkipped(logger, "orphan-departure", "EZY1", "arrival");
+    }
+
+    [Fact]
     public async Task returns_no_turns_for_an_empty_batch()
     {
         Assert.Empty(await Process([]));
+    }
+
+    private static void AssertSkipped(CapturingLogger logger, string eventIds, string flight, string missing)
+    {
+        var message = Assert.Single(logger.Messages);
+        Assert.Contains(eventIds, message);
+        Assert.Contains(flight, message);
+        Assert.EndsWith($"missing {missing}", message);
     }
 
     private static async Task<IReadOnlyList<AircraftTurn>> Process(

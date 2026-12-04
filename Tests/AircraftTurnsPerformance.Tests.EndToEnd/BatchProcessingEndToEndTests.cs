@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Xunit;
 
 namespace AircraftTurnsPerformance.Tests.EndToEnd;
@@ -18,7 +19,8 @@ public sealed class BatchProcessingEndToEndTests
     [Fact]
     public async Task api_returns_airport_slas()
     {
-        using var client = await PerformanceClient();
+        using var api = StartApi([]);
+        var client = api.Client;
 
         using var response = await client.GetAsync("/api/airports/slas");
         Assert.True(response.IsSuccessStatusCode);
@@ -32,7 +34,8 @@ public sealed class BatchProcessingEndToEndTests
     [Fact]
     public async Task api_returns_not_found_for_airport_without_sla()
     {
-        using var client = await PerformanceClient();
+        using var api = StartApi([]);
+        var client = api.Client;
 
         using var response = await client.GetAsync(
             "/api/airports/INVALID/performance?from=2200-01-01&to=2200-01-01");
@@ -47,10 +50,9 @@ public sealed class BatchProcessingEndToEndTests
         const string date = "2299-01-01";
         const string outsideDate = "2299-01-02";
         var flightNumber = FlightNumber();
-        await ProcessTurnEvents(CompletedTurnEventsFor(
+        using var api = StartApi(CompletedTurnEventsFor(
             flightNumber, airportCode, outsideDate, "08:00:00", "08:10:00", "08:40:00"));
-
-        using var client = await PerformanceClient();
+        var client = api.Client;
         var outside = await WaitForAirportTurns(client, airportCode, outsideDate, outsideDate, flightNumber);
         Assert.Equal(ExpectedTurn(flightNumber, outsideDate, "08:00:00", 40),
             Assert.Single(outside.Turns, turn => turn.FlightNumber == flightNumber));
@@ -68,7 +70,8 @@ public sealed class BatchProcessingEndToEndTests
     [InlineData("/api/airports/performance?from=2200-01-02&to=2200-01-01")]
     public async Task api_returns_bad_request_for_invalid_performance_dates(string requestPath)
     {
-        using var client = await PerformanceClient();
+        using var api = StartApi([]);
+        var client = api.Client;
 
         using var response = await client.GetAsync(requestPath);
 
@@ -92,8 +95,8 @@ public sealed class BatchProcessingEndToEndTests
                 secondFlightNumber, airportCode, from, "09:00:00", "09:10:00", "09:40:00"))
             .ToArray();
 
-        await ProcessTurnEvents(turnEvents);
-        using var client = await PerformanceClient();
+        using var api = StartApi(turnEvents);
+        var client = api.Client;
         var performance = await WaitForAirportTurns(
             client, airportCode, from, to, flightNumber, secondFlightNumber);
 
@@ -117,8 +120,8 @@ public sealed class BatchProcessingEndToEndTests
                 secondFlightNumber, airportCode, date, "09:00:00", "09:10:00", "09:50:00"))
             .ToArray();
 
-        await ProcessTurnEvents(turnEvents);
-        using var client = await PerformanceClient();
+        using var api = StartApi(turnEvents);
+        var client = api.Client;
         var performance = await WaitForAirportTurns(
             client, airportCode, date, date, flightNumber, secondFlightNumber);
 
@@ -146,8 +149,8 @@ public sealed class BatchProcessingEndToEndTests
                 flightNumbers[2], airportCode, date, "10:00:00", "10:10:00", "10:43:00"))
             .ToArray();
 
-        await ProcessTurnEvents(turnEvents);
-        using var client = await PerformanceClient();
+        using var api = StartApi(turnEvents);
+        var client = api.Client;
         var performance = await WaitForAirportTurns(client, airportCode, date, date, flightNumbers);
 
         Assert.Equal(ExpectedTurn(flightNumbers[0], date, "08:00:00", 41),
@@ -179,8 +182,8 @@ public sealed class BatchProcessingEndToEndTests
                 flightNumbers[2], airportCode, secondDateText, "08:00:00", "08:10:00", "08:42:00"))
             .ToArray();
 
-        await ProcessTurnEvents(turnEvents);
-        using var client = await PerformanceClient();
+        using var api = StartApi(turnEvents);
+        var client = api.Client;
         var performance = await WaitForAirportTurns(
             client, airportCode, firstDateText, secondDateText, flightNumbers);
 
@@ -224,8 +227,8 @@ public sealed class BatchProcessingEndToEndTests
             .Reverse()
             .ToArray();
 
-        await ProcessTurnEvents(turnEvents);
-        using var client = await PerformanceClient();
+        using var api = StartApi(turnEvents);
+        var client = api.Client;
         var performance = await WaitForAirportTurns(
             client, airportCode, date, date, flightNumber, secondFlightNumber);
 
@@ -257,8 +260,8 @@ public sealed class BatchProcessingEndToEndTests
                 flights[4], "BRS", outsideDateText, "12:00:00", "12:10:00", "12:40:00"))
             .ToArray();
 
-        await ProcessTurnEvents(turnEvents);
-        using var client = await PerformanceClient();
+        using var api = StartApi(turnEvents);
+        var client = api.Client;
         var man = await WaitForAirportTurns(client, "MAN", firstDateText, secondDateText, flights[0], flights[1]);
         var lgw = await WaitForAirportTurns(client, "LGW", firstDateText, secondDateText, flights[2], flights[3]);
         var brs = await WaitForAirportTurns(client, "BRS", outsideDateText, outsideDateText, flights[4]);
@@ -301,7 +304,8 @@ public sealed class BatchProcessingEndToEndTests
     public async Task api_returns_airport_summaries_for_the_requested_date_range()
     {
         const string date = "2202-01-09";
-        using var client = await PerformanceClient();
+        using var api = StartApi([]);
+        var client = api.Client;
 
         var performance = await AllAirportPerformance(client, date, date);
 
@@ -319,19 +323,15 @@ public sealed class BatchProcessingEndToEndTests
     }
 
     [Fact]
-    public async Task api_returns_latest_performance_after_batch_processing()
+    public async Task api_returns_performance_for_processed_batch_in_airport_and_all_airport_views()
     {
         const string airportCode = "MAN";
         const string date = "2202-01-10";
         var flightNumber = FlightNumber();
-        using var client = await PerformanceClient();
-
-        Assert.DoesNotContain(
-            (await AirportPerformance(client, airportCode, date, date)).Turns,
-            turn => turn.FlightNumber == flightNumber);
-
-        await ProcessTurnEvents(CompletedTurnEventsFor(
+        using var api = StartApi(CompletedTurnEventsFor(
             flightNumber, airportCode, date, "08:00:00", "08:10:00", "08:40:00"));
+        var client = api.Client;
+
         var updated = await WaitForAirportTurns(client, airportCode, date, date, flightNumber);
         Assert.Equal(ExpectedTurn(flightNumber, date, "08:00:00", 40),
             Assert.Single(updated.Turns, turn => turn.FlightNumber == flightNumber));
@@ -389,102 +389,30 @@ public sealed class BatchProcessingEndToEndTests
         ];
     }
 
-    private static async Task ProcessTurnEvents(IEnumerable<TurnOperationEvent> turnEvents)
+    private static BatchApi StartApi(IEnumerable<TurnOperationEvent> turnEvents) => new(turnEvents);
+
+    private sealed class BatchApi : IDisposable
     {
-        var projectPath = Environment.GetEnvironmentVariable("AIRCRAFT_TURNS_BATCH_PROCESSOR_PROJECT");
-        if (string.IsNullOrWhiteSpace(projectPath))
+        private readonly string _inputPath = Path.Combine(Path.GetTempPath(), $"turn-events-{Guid.NewGuid():N}.json");
+        private readonly WebApplicationFactory<Program> _factory;
+
+        public BatchApi(IEnumerable<TurnOperationEvent> turnEvents)
         {
-            throw new InvalidOperationException(
-                "Set AIRCRAFT_TURNS_BATCH_PROCESSOR_PROJECT to the batch processor project to run these E2E tests.");
+            File.WriteAllText(_inputPath, JsonSerializer.Serialize(turnEvents, SerializerOptions));
+            _factory = new WebApplicationFactory<Program>()
+                .WithWebHostBuilder(builder => builder.UseSetting("TurnEventsPath", _inputPath));
+            Client = _factory.CreateClient();
         }
 
-        projectPath = Path.GetFullPath(projectPath);
-        if (!File.Exists(projectPath))
+        public HttpClient Client { get; }
+
+        public void Dispose()
         {
-            throw new FileNotFoundException("The configured batch processor project was not found.", projectPath);
-        }
-
-        var inputPath = Path.Combine(Path.GetTempPath(), $"turn-events-{Guid.NewGuid():N}.json");
-        await File.WriteAllTextAsync(inputPath, JsonSerializer.Serialize(turnEvents, SerializerOptions));
-        try
-        {
-            var startInfo = new ProcessStartInfo("dotnet")
-            {
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                WorkingDirectory = Path.GetDirectoryName(projectPath)!
-            };
-            startInfo.ArgumentList.Add("run");
-            startInfo.ArgumentList.Add("--no-launch-profile");
-            startInfo.ArgumentList.Add("--project");
-            startInfo.ArgumentList.Add(projectPath);
-            startInfo.ArgumentList.Add("--");
-            startInfo.ArgumentList.Add(inputPath);
-
-            using var process = new Process { StartInfo = startInfo };
-            if (!process.Start())
-            {
-                throw new InvalidOperationException("The batch processor process could not be started.");
-            }
-
-            var standardOutput = process.StandardOutput.ReadToEndAsync();
-            var standardError = process.StandardError.ReadToEndAsync();
-            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-            try
-            {
-                await process.WaitForExitAsync(timeout.Token);
-            }
-            catch (OperationCanceledException)
-            {
-                if (!process.HasExited)
-                {
-                    process.Kill(entireProcessTree: true);
-                    await process.WaitForExitAsync();
-                }
-
-                throw new TimeoutException("The batch processor did not finish within two minutes.");
-            }
-
-            var output = await standardOutput;
-            var error = await standardError;
-            if (process.ExitCode != 0)
-            {
-                throw new InvalidOperationException(
-                    $"The batch processor exited with code {process.ExitCode}.{Environment.NewLine}{output}{error}");
-            }
-        }
-        finally
-        {
-            File.Delete(inputPath);
+            Client.Dispose();
+            _factory.Dispose();
+            File.Delete(_inputPath);
         }
     }
-
-    private static async Task<HttpClient> PerformanceClient()
-    {
-        var baseAddress = Environment.GetEnvironmentVariable("AIRCRAFT_TURNS_PERFORMANCE_BASE_URL")
-            ?? "https://localhost:7031";
-        var client = new HttpClient { BaseAddress = new Uri(baseAddress, UriKind.Absolute) };
-        var timeout = Stopwatch.StartNew();
-        HttpRequestException? lastError = null;
-        while (timeout.Elapsed < TimeSpan.FromSeconds(30))
-        {
-            try
-            {
-                using var response = await client.GetAsync("/api/airports/slas");
-                return client;
-            }
-            catch (HttpRequestException exception)
-            {
-                lastError = exception;
-                await Task.Delay(TimeSpan.FromMilliseconds(250));
-            }
-        }
-
-        client.Dispose();
-        throw new HttpRequestException("The performance API did not accept connections within 30 seconds.", lastError);
-    }
-
     private static TurnPerformanceSummary ExpectedTurn(
         string flightNumber,
         string date,
