@@ -4,10 +4,13 @@
     <Project Path="Tests/AircraftTurnsPerformance.Tests.Unit/AircraftTurnsPerformance.Tests.Unit.csproj" />
   </Folder>
   <Project Path="AircraftTurnsPerformance.AppHost/AircraftTurnsPerformance.AppHost.csproj" />
+  <Project Path="AircraftTurnsPerformance.Application/AircraftTurnsPerformance.Application.csproj" />
   <Project Path="AircraftTurnsPerformance.Batch/AircraftTurnsPerformance.Batch.csproj" />
   <Project Path="aircraftturnsperformance.client/aircraftturnsperformance.client.esproj">
     <Build />
   </Project>
+  <Project Path="AircraftTurnsPerformance.Domain/AircraftTurnsPerformance.Domain.csproj" />
   <Project Path="AircraftTurnsPerformance.Server/AircraftTurnsPerformance.Server.csproj" />
   <Project Path="AircraftTurnsPerformance.ServiceDefaults/AircraftTurnsPerformance.ServiceDefaults.csproj" />
+  <Project Path="AircraftTurnsPerformance/AircraftTurnsPerformance.csproj" />
 </Solution>

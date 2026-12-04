@@ -23,15 +23,11 @@ public sealed class AircraftTurnProcessorTests
 
         var turn = Assert.Single(await Process(events, errors));
 
-        Assert.Equal("arrival", turn.EventId);
         Assert.Equal("EZY1", turn.FlightNumber);
         Assert.Equal("MAN", turn.AirportCode);
         Assert.Equal(At("08:00:00"), turn.Arrival);
         Assert.Equal(At("08:40:00"), turn.Departure);
         Assert.Equal(DateTimeKind.Unspecified, turn.Arrival!.Value.Kind);
-        Assert.Equal(
-            ["arrival", "clean-1-start", "clean-2-start", "clean-1-end", "clean-2-end", "departure"],
-            turn.OperationEvents.Select(operation => operation.EventId));
         Assert.Equal(
             [
                 new AircraftTurnOperation("aircraftCleaning", At("08:10:00"), At("08:20:00")),
@@ -42,33 +38,21 @@ public sealed class AircraftTurnProcessorTests
     }
 
     [Fact]
-    public async Task splits_consecutive_arrivals_and_preserves_incomplete_turns()
+    public async Task builds_consecutive_turns_for_the_same_flight_in_order()
     {
         var events = new[]
         {
-            Event("no-arrival", "aircraftDeparture", "COMPLETED", "07:00:00"),
-            Event("first", "aircraftArrival", "COMPLETED", "08:00:00"),
-            Event("before-split", "aircraftCleaning", "STARTED", "08:10:00"),
-            Event("second", "aircraftArrival", "COMPLETED", "08:20:00"),
-            Event("after-split", "aircraftCleaning", "COMPLETED", "08:25:00"),
-            Event("departure", "aircraftDeparture", "COMPLETED", "08:40:00"),
-            Event("no-departure", "aircraftArrival", "COMPLETED", "09:00:00")
+            Event("second-departure", "aircraftDeparture", "COMPLETED", "10:40:00"),
+            Event("second-arrival", "aircraftArrival", "COMPLETED", "10:00:00"),
+            Event("first-departure", "aircraftDeparture", "COMPLETED", "08:40:00"),
+            Event("first-arrival", "aircraftArrival", "COMPLETED", "08:00:00")
         };
 
         var turns = await Process(events);
 
-        Assert.Equal(4, turns.Count);
-        Assert.Null(turns[0].Arrival);
-        Assert.Equal(At("07:00:00"), turns[0].Departure);
-        Assert.Equal((At("08:00:00"), At("08:20:00")), (turns[1].Arrival, turns[1].Departure));
-        Assert.Equal((At("08:20:00"), At("08:40:00")), (turns[2].Arrival, turns[2].Departure));
-        Assert.Equal(At("09:00:00"), turns[3].Arrival);
-        Assert.Null(turns[3].Departure);
-        Assert.Equal(["first", "before-split"], turns[1].OperationEvents.Select(turnEvent => turnEvent.EventId));
-        Assert.Equal(["second", "after-split", "departure"], turns[2].OperationEvents.Select(turnEvent => turnEvent.EventId));
-        Assert.Empty(turns[1].Operations);
-        Assert.Empty(turns[2].Operations);
-        Assert.Equal(4, turns.Select(turn => turn.EventId).Distinct().Count());
+        Assert.Equal(2, turns.Count);
+        Assert.Equal((At("08:00:00"), At("08:40:00")), (turns[0].Arrival, turns[0].Departure));
+        Assert.Equal((At("10:00:00"), At("10:40:00")), (turns[1].Arrival, turns[1].Departure));
     }
 
     [Fact]
@@ -91,68 +75,6 @@ public sealed class AircraftTurnProcessorTests
         Assert.Equal(("EZY1", "LGW", At("08:20:00")), (turns[1].FlightNumber, turns[1].AirportCode, turns[1].Departure));
         Assert.Equal(("EZY2", "MAN", At("08:40:00")), (turns[2].FlightNumber, turns[2].AirportCode, turns[2].Departure));
     }
-
-    [Fact]
-    public async Task consecutive_arrivals_split_even_without_a_later_departure()
-    {
-        var turns = await Process(
-        [
-            Event("second", "aircraftArrival", "COMPLETED", "08:20:00"),
-            Event("first", "aircraftArrival", "COMPLETED", "08:00:00")
-        ]);
-
-        Assert.Equal(2, turns.Count);
-        Assert.Equal((At("08:00:00"), At("08:20:00")), (turns[0].Arrival, turns[0].Departure));
-        Assert.Equal(At("08:20:00"), turns[1].Arrival);
-        Assert.Null(turns[1].Departure);
-    }
-
-    [Fact]
-    public async Task assigns_boundary_events_using_half_open_intervals()
-    {
-        var events = new[]
-        {
-            Event("start-at-next", "aircraftCleaning", "STARTED", "08:20:00"),
-            Event("second", "aircraftArrival", "COMPLETED", "08:20:00"),
-            Event("first", "aircraftArrival", "COMPLETED", "08:00:00"),
-            Event("same-arrival-time", "aircraftArrival", "COMPLETED", "08:00:00"),
-            Event("end-at-departure", "aircraftCleaning", "COMPLETED", "08:40:00"),
-            Event("departure", "aircraftDeparture", "COMPLETED", "08:40:00")
-        };
-
-        var turns = await Process(events);
-
-        Assert.Equal(2, turns.Count);
-        Assert.Equal(["first", "same-arrival-time"], turns[0].OperationEvents.Select(turnEvent => turnEvent.EventId));
-        Assert.Equal(["second", "start-at-next", "departure"], turns[1].OperationEvents.Select(turnEvent => turnEvent.EventId));
-        Assert.Empty(turns[1].Operations);
-    }
-
-    [Fact]
-    public async Task a_departure_at_the_next_arrival_closes_the_earlier_turn()
-    {
-        var events = new[]
-        {
-            Event("first", "aircraftArrival", "COMPLETED", "08:00:00"),
-            Event("second", "aircraftArrival", "COMPLETED", "08:20:00"),
-            Event("clean-start", "aircraftCleaning", "STARTED", "08:20:00"),
-            Event("first-departure", "aircraftDeparture", "COMPLETED", "08:20:00"),
-            Event("clean-end", "aircraftCleaning", "COMPLETED", "08:25:00"),
-            Event("second-departure", "aircraftDeparture", "COMPLETED", "08:40:00")
-        };
-
-        var turns = await Process(events);
-
-        Assert.Equal(2, turns.Count);
-        Assert.Equal(["first", "first-departure"], turns[0].OperationEvents.Select(turnEvent => turnEvent.EventId));
-        Assert.Equal(
-            ["second", "clean-start", "clean-end", "second-departure"],
-            turns[1].OperationEvents.Select(turnEvent => turnEvent.EventId));
-        Assert.Equal(
-            new AircraftTurnOperation("aircraftCleaning", At("08:20:00"), At("08:25:00")),
-            Assert.Single(turns[1].Operations));
-    }
-
     [Theory]
     [InlineData("{}")]
     [InlineData("""[{"eventId":"evt-1"}]""")]

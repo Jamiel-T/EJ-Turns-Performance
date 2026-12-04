@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>a737a8f0-fc1f-4435-a795-723405c864d0</UserSecretsId>
+    <DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Update="airport-slas.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="turn-events.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.13" />
+    <PackageReference Include="Microsoft.VisualStudio.Azure.Containers.Tools.Targets" Version="1.24.2-preview.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AircraftTurnsPerformance.Domain\AircraftTurnsPerformance.Domain.csproj" />
+    <ProjectReference Include="..\AircraftTurnsPerformance.Batch\AircraftTurnsPerformance.Batch.csproj" />
+    <ProjectReference Include="..\AircraftTurnsPerformance.ServiceDefaults\AircraftTurnsPerformance.ServiceDefaults.csproj" />
+  </ItemGroup>
+
+</Project>

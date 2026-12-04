@@ -30,4 +30,9 @@ Run the in-memory processor tests with:
 dotnet test .\Tests\AircraftTurnsPerformance.Tests.Unit\AircraftTurnsPerformance.Tests.Unit.csproj
 ```
 
-The end-to-end tests specify a future batch workflow and API, which are not implemented yet.
+The `AircraftTurnsPerformance` API loads `turn-events.json` (copied next to the
+API; override with the `TurnEventsPath` setting) through the batch processor on
+first request and serves performance from the complete turns in memory. Run it
+with the AppHost or `dotnet run --project .\AircraftTurnsPerformance`.
+
+The end-to-end tests specify a batch workflow that is not implemented yet.

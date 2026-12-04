@@ -37,17 +37,29 @@ public sealed class AircraftTurnProcessor(TextWriter errorOutput)
         {
             var arrivalIndex = orderedEvents.FindIndex(e => e.EventType == "aircraftArrival");
             var departureIndex = orderedEvents.FindIndex(e => e.EventType == "aircraftDeparture");
-            var intermediateOperationEvents = orderedEvents.Slice(departureIndex, departureIndex - arrivalIndex).ToArray();
-            var intermediateOperations = intermediateOperationEvents.Chunk(2).Select(c => new AircraftTurnOperation(c.First().EventType, c.First().EventDateTime, c.Last().EventDateTime)).ToArray();
+            var intermediateOperationEvents = orderedEvents.Slice(arrivalIndex + 1, departureIndex - arrivalIndex - 1);
+            var intermediateOperations = CompletedOperations(intermediateOperationEvents);
 
             yield return new AircraftTurn(flightNumber, airportCode, orderedEvents[arrivalIndex].EventDateTime, orderedEvents[departureIndex].EventDateTime, intermediateOperations);
 
             orderedEvents = orderedEvents.Skip(departureIndex + 1).ToList();
         }
-
-
     }
 
+
+    private static AircraftTurnOperation[] CompletedOperations(IEnumerable<TurnOperationEvent> events) =>
+        events
+            .GroupBy(turnEvent => turnEvent.EventType)
+            .SelectMany(operation => operation
+                .Where(turnEvent => turnEvent.State == "STARTED")
+                .Zip(
+                    operation.Where(turnEvent => turnEvent.State == "COMPLETED"),
+                    (started, completed) => new AircraftTurnOperation(
+                        started.EventType,
+                        started.EventDateTime,
+                        completed.EventDateTime)))
+            .OrderBy(operation => operation.StartedAt)
+            .ToArray();
 
     private static bool IsBoundary(TurnOperationEvent turnEvent, string eventType) =>
         turnEvent.EventType == eventType && turnEvent.State == "COMPLETED";
