@@ -22,8 +22,8 @@ necessary to maintain the aggregated set of aircraft turns.
 ```mermaid
 flowchart LR
     Events["turn-events.json"] --> Reader["TurnEventReader"]
-    Reader --> Processor["AircraftTurnProcessor"]
-    Processor -->|"at API startup"| Turns["BatchAircraftTurns<br/>in-memory repository"]
+    Reader --> Processor["DerivedAircraftTurns"]
+    Processor -->|"at API startup"| Turns["In-memory turn list"]
 
     Slas["airport-slas.json"] --> AirportFiles["FileAirports"]
 
@@ -59,7 +59,7 @@ processor doesn't validate operation intervals.
 ## How turns are built
 
 `TurnEventReader` parses every event strictly, requiring fields and the exact
-`yyyy-MM-dd'T'HH:mm:ss` timestamp format. `AircraftTurnProcessor` then:
+`yyyy-MM-dd'T'HH:mm:ss` timestamp format. `DerivedAircraftTurns` then:
 
 1. Removes duplicate `eventId` values, keeps the earliest event, and logs one
    warning listing the ignored duplicates.
@@ -80,8 +80,8 @@ as an arrival belongs to the turn that arrival starts.
 ## In-memory batch processing
 
 The solution has no database; turns are built in memory from the input events.
-`Process` returns the turns directly and does not write to a database.
-The processor and repository share an immutable turn record with required
+`All` returns the turns directly and does not write to a database.
+The turn list contains immutable turn records with required
 arrival and departure times and typed operation timestamps; only complete turns
 are constructed.
 

@@ -1,4 +1,4 @@
-namespace AircraftTurnsPerformance.Batch;
+namespace AircraftTurnsPerformance.Domain;
 
 public sealed record TurnOperationEvent(
     string EventId,

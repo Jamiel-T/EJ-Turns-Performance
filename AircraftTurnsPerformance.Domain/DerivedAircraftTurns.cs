@@ -1,20 +1,22 @@
 using System.Collections.Immutable;
 using Microsoft.Extensions.Logging;
 
-namespace AircraftTurnsPerformance.Batch;
+namespace AircraftTurnsPerformance.Domain;
 
-public sealed class AircraftTurnProcessor(ILogger<AircraftTurnProcessor> logger)
+/// <summary>Builds aircraft turns from turn-operation events.</summary>
+/// <param name="operationEvents">The turn-operation events to process.</param>
+/// <param name="logger">The logger used for processing warnings.</param>
+public sealed class DerivedAircraftTurns(IEnumerable<TurnOperationEvent> operationEvents, ILogger<DerivedAircraftTurns> logger)
 {
     private const string AircraftArrival = "aircraftArrival";
     private const string AircraftDeparture = "aircraftDeparture";
 
     /// <summary>Builds complete aircraft turns from turn-operation events.</summary>
     /// <remarks>Duplicate events and incomplete turns are logged and excluded; event times are airport-local.</remarks>
-    /// <param name="events">The turn-operation events to process.</param>
     /// <returns>The complete turns.</returns>
-    public IReadOnlyList<AircraftTurn> Process(IEnumerable<TurnOperationEvent> events)
+    public IReadOnlyList<AircraftTurn> All()
     {
-        var orderedEvents = events.OrderBy(turnEvent => turnEvent.EventDateTime).ToArray();
+        var orderedEvents = operationEvents.OrderBy(turnEvent => turnEvent.EventDateTime).ToArray();
 
         var uniqueOrderedEvents = Deduplicated(orderedEvents);
 

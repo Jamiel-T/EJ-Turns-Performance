@@ -1,6 +1,3 @@
-using System.Globalization;
-using AircraftTurnsPerformance;
-
 namespace AircraftTurnsPerformance.Domain;
 
 internal readonly struct TurnPerformance(IReadOnlyList<AircraftTurn> turns, int targetTurnMinutes)
@@ -15,9 +12,9 @@ internal readonly struct TurnPerformance(IReadOnlyList<AircraftTurn> turns, int 
         var departureTime = turn.Departure;
         var durationMinutes = (departureTime - startTime).TotalMinutes;
         return new AirportTurnPerformance(
-            PerformanceFields.RequiredString(turn.FlightNumber, "flightNumber"),
-            PerformanceFields.TurnDateTime(startTime),
-            PerformanceFields.TurnDateTime(departureTime),
+            turn.FlightNumber,
+            startTime,
+            departureTime,
             durationMinutes,
             targetTurnMinutes,
             durationMinutes <= targetTurnMinutes,
@@ -68,29 +65,14 @@ internal readonly struct OperationPerformance(AircraftTurn turn)
 
     private static AirportOperationPerformance Performance(AircraftTurnOperation operation)
     {
-        var eventType = PerformanceFields.RequiredString(operation.EventType, "eventType");
+        var eventType = operation.EventType;
         var startedAt = operation.StartedAt;
         var completedAt = operation.CompletedAt;
         return new AirportOperationPerformance(
             eventType,
-            PerformanceFields.TurnDateTime(startedAt),
-            PerformanceFields.TurnDateTime(completedAt),
+            startedAt,
+            completedAt,
             (completedAt - startedAt).TotalMinutes);
     }
 }
 
-internal static class PerformanceFields
-{
-    public static string RequiredString(string? value, string fieldName)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            throw new InvalidDataException($"Aircraft-turn document must have a non-empty string {fieldName}.");
-        }
-
-        return value;
-    }
-
-    public static string TurnDateTime(DateTime value) =>
-        value.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
-}

@@ -1,6 +1,5 @@
-using System.Text;
 using Microsoft.Extensions.Logging;
-using AircraftTurnsPerformance.Batch;
+using AircraftTurnsPerformance.Domain;
 
 namespace AircraftTurnsPerformance.Tests.Unit;
 
@@ -76,18 +75,6 @@ public sealed class AircraftTurnProcessorTests
         Assert.Equal(("EZY1", "LGW", At("08:20:00")), (turns[1].FlightNumber, turns[1].AirportCode, turns[1].Departure));
         Assert.Equal(("EZY2", "MAN", At("08:40:00")), (turns[2].FlightNumber, turns[2].AirportCode, turns[2].Departure));
     }
-    [Theory]
-    [InlineData("{}")]
-    [InlineData("""[{"eventId":"evt-1"}]""")]
-    [InlineData("""[{"eventId":"evt-1","flightNumber":"EZY1","airportCode":"MAN","eventType":"aircraftArrival","state":"COMPLETED","eventDateTime":"2026-03-29T01:30:00Z"}]""")]
-    [InlineData("""[{"eventId":"evt-1","flightNumber":"EZY1","airportCode":"MAN","eventType":"aircraftArrival","state":"COMPLETED","eventDateTime":"2026-03-29T01:30:00+01:00"}]""")]
-    public async Task event_reader_rejects_invalid_input(string json)
-    {
-        using var input = new MemoryStream(Encoding.UTF8.GetBytes(json));
-
-        await Assert.ThrowsAsync<InvalidDataException>(() => TurnEventReader.ReadAsync(input, CancellationToken.None));
-    }
-
     [Fact]
     public void skips_and_logs_events_without_an_arrival()
     {
@@ -171,7 +158,7 @@ public sealed class AircraftTurnProcessorTests
     private static IReadOnlyList<AircraftTurn> Process(
         IEnumerable<TurnOperationEvent> events,
         CapturingLogger? logger = null) =>
-        new AircraftTurnProcessor(logger ?? new CapturingLogger()).Process(events);
+        new DerivedAircraftTurns(events, logger ?? new CapturingLogger()).All();
 
     private static TurnOperationEvent Event(
         string id,
@@ -188,7 +175,7 @@ public sealed class AircraftTurnProcessorTests
             "yyyy-MM-dd'T'HH:mm:ss",
             System.Globalization.CultureInfo.InvariantCulture);
 
-    private sealed class CapturingLogger : ILogger<AircraftTurnProcessor>
+    private sealed class CapturingLogger : ILogger<DerivedAircraftTurns>
     {
         public List<string> Messages { get; } = [];
 

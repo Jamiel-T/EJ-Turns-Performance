@@ -2,7 +2,6 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
 COPY ["AircraftTurnsPerformance/AircraftTurnsPerformance.csproj", "AircraftTurnsPerformance/"]
-COPY ["AircraftTurnsPerformance.Application/AircraftTurnsPerformance.Application.csproj", "AircraftTurnsPerformance.Application/"]
 COPY ["AircraftTurnsPerformance.Domain/AircraftTurnsPerformance.Domain.csproj", "AircraftTurnsPerformance.Domain/"]
 RUN dotnet restore "AircraftTurnsPerformance/AircraftTurnsPerformance.csproj"
 

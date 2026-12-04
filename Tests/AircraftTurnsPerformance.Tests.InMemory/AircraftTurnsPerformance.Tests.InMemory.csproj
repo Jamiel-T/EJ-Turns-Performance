@@ -9,7 +9,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\AircraftTurnsPerformance.Application\AircraftTurnsPerformance.Application.csproj" />
     <ProjectReference Include="..\..\AircraftTurnsPerformance.Domain\AircraftTurnsPerformance.Domain.csproj" />
     <ProjectReference Include="..\..\AircraftTurnsPerformance\AircraftTurnsPerformance.csproj" />
   </ItemGroup>

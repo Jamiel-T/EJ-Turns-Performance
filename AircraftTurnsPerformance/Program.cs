@@ -1,6 +1,5 @@
 
 using System.Text.Json;
-using AircraftTurnsPerformance.Batch;
 using AircraftTurnsPerformance.Services;
 using AircraftTurnsPerformance.Domain;
 using OpenTelemetry.Logs;
@@ -14,11 +13,15 @@ public class Program
 {
     private const string FrontendCorsPolicy = "Frontend";
 
-    private static BatchAircraftTurns LoadTurns(IServiceProvider services) =>
-        BatchAircraftTurns.Load(
-            services.GetRequiredService<IConfiguration>(),
-            services.GetRequiredService<ILogger<AircraftTurnProcessor>>(),
-            CancellationToken.None).GetAwaiter().GetResult();
+    private static async Task<IReadOnlyList<AircraftTurn>> LoadTurns(IServiceProvider services)
+    {
+        var configuration = services.GetRequiredService<IConfiguration>();
+        var logger = services.GetRequiredService<ILogger<DerivedAircraftTurns>>();
+        var path = configuration["TurnEventsPath"] ?? Path.Combine(AppContext.BaseDirectory, "turn-events.json");
+        await using var input = File.OpenRead(path);
+        var events = await TurnEventReader.ReadAsync(input, CancellationToken.None);
+        return new DerivedAircraftTurns(events, logger).All();
+    }
 
     private static void ConfigureTelemetry(WebApplicationBuilder builder)
     {
@@ -102,7 +105,8 @@ public class Program
         var builder = WebApplication.CreateBuilder(args);
 
         ConfigureTelemetry(builder);
-        builder.Services.AddSingleton<IAircraftTurnsRepository>(LoadTurns);
+        builder.Services.AddSingleton<IReadOnlyList<AircraftTurn>>(
+            services => LoadTurns(services).GetAwaiter().GetResult());
         builder.Services.AddScoped<AirportTurns>();
         builder.Services.AddSingleton<IAirports, FileAirports>();
         builder.Services.AddScoped<AirportsPerformance>();
@@ -124,7 +128,7 @@ public class Program
         var app = builder.Build();
 
         // Resolve eagerly so a missing or invalid events file stops startup.
-        app.Services.GetRequiredService<IAircraftTurnsRepository>();
+        app.Services.GetRequiredService<IReadOnlyList<AircraftTurn>>();
 
         app.MapOpenApi();
         app.UseSwaggerUI(options =>

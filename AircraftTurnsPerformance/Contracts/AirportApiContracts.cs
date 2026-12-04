@@ -1,3 +1,4 @@
+using System.Globalization;
 using AircraftTurnsPerformance.Domain;
 
 namespace AircraftTurnsPerformance.Contracts;
@@ -56,8 +57,8 @@ public sealed class AirportDailyPerformanceApiContract(IAirportDailyPerformance 
 public sealed class AirportTurnPerformanceApiContract(IAirportTurnPerformance performance)
 {
     public string FlightNumber { get; } = performance.FlightNumber;
-    public string ArrivalDateTime { get; } = performance.ArrivalDateTime;
-    public string DepartureDateTime { get; } = performance.DepartureDateTime;
+    public string ArrivalDateTime { get; } = AirportApiDateTime.Format(performance.ArrivalDateTime);
+    public string DepartureDateTime { get; } = AirportApiDateTime.Format(performance.DepartureDateTime);
     public double TotalTurnMinutes { get; } = performance.TotalTurnMinutes;
     public int SlaTargetMinutes { get; } = performance.SlaTargetMinutes;
     public bool MetSla { get; } = performance.MetSla;
@@ -68,7 +69,13 @@ public sealed class AirportTurnPerformanceApiContract(IAirportTurnPerformance pe
 public sealed class AirportOperationPerformanceApiContract(IAirportOperationPerformance performance)
 {
     public string EventType { get; } = performance.EventType;
-    public string StartedAt { get; } = performance.StartedAt;
-    public string CompletedAt { get; } = performance.CompletedAt;
+    public string StartedAt { get; } = AirportApiDateTime.Format(performance.StartedAt);
+    public string CompletedAt { get; } = AirportApiDateTime.Format(performance.CompletedAt);
     public double DurationMinutes { get; } = performance.DurationMinutes;
+}
+
+internal static class AirportApiDateTime
+{
+    public static string Format(DateTime value) =>
+        value.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
 }

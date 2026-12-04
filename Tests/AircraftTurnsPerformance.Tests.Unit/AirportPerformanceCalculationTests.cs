@@ -10,7 +10,7 @@ public sealed class AirportPerformanceCalculationTests
     {
         var turns = new[]
         {
-            Turn("boundary", "2202-01-01T08:00:00", "2202-01-01T08:42:00"),
+            Turn("boundary", "2202-01-01T08:00:00.1234567", "2202-01-01T08:42:00.1234567"),
             Turn("late", "2202-01-01T10:00:00", "2202-01-01T10:43:00")
         };
 
@@ -20,8 +20,8 @@ public sealed class AirportPerformanceCalculationTests
             turn =>
             {
                 Assert.Equal("boundary", turn.FlightNumber);
-                Assert.Equal("2202-01-01T08:00:00", turn.ArrivalDateTime);
-                Assert.Equal("2202-01-01T08:42:00", turn.DepartureDateTime);
+                Assert.Equal(Time("2202-01-01T08:00:00.1234567"), turn.ArrivalDateTime);
+                Assert.Equal(Time("2202-01-01T08:42:00.1234567"), turn.DepartureDateTime);
                 Assert.Equal(42, turn.TotalTurnMinutes);
                 Assert.Equal(42, turn.SlaTargetMinutes);
                 Assert.True(turn.MetSla);
@@ -82,14 +82,14 @@ public sealed class AirportPerformanceCalculationTests
     public void operation_performance_calculates_duration()
     {
         var turn = Turn("flight", "2202-01-01T08:00:00", "2202-01-01T08:42:00",
-            Operation("cleaning", "2202-01-01T08:10:00", "2202-01-01T08:15:30"));
+            Operation("cleaning", "2202-01-01T08:10:00.1234567", "2202-01-01T08:15:30.1234567"));
 
         var result = new OperationPerformance(turn).Value();
 
         var operation = Assert.Single(result);
         Assert.Equal("cleaning", operation.EventType);
-        Assert.Equal("2202-01-01T08:10:00", operation.StartedAt);
-        Assert.Equal("2202-01-01T08:15:30", operation.CompletedAt);
+        Assert.Equal(Time("2202-01-01T08:10:00.1234567"), operation.StartedAt);
+        Assert.Equal(Time("2202-01-01T08:15:30.1234567"), operation.CompletedAt);
         Assert.Equal(5.5, operation.DurationMinutes);
         Assert.Empty(new OperationPerformance(Turn("flight", "2202-01-01T08:00:00", "2202-01-01T08:42:00")).Value());
     }
@@ -111,8 +111,8 @@ public sealed class AirportPerformanceCalculationTests
     public async Task airports_performance_returns_only_airports_with_turns()
     {
         var airports = new TestAirports([new("MAN", 42), new("LGW", 30)]);
-        var repository = new TestTurns([Turn("flight", "2202-01-01T08:00:00", "2202-01-01T08:40:00", airport: "MAN")]);
-        var calculation = AirportsPerformance(airports, repository);
+        var turns = new[] { Turn("flight", "2202-01-01T08:00:00", "2202-01-01T08:40:00", airport: "MAN") };
+        var calculation = AirportsPerformance(airports, turns);
 
         var result = await calculation.ForDates(new DateOnly(2202, 1, 1), new DateOnly(2202, 1, 2), default);
 
@@ -120,14 +120,13 @@ public sealed class AirportPerformanceCalculationTests
         Assert.Equal("MAN", manchester.AirportCode);
         Assert.Equal(1, manchester.TurnCount);
         Assert.Equal(1, manchester.TurnsMeetingSla);
-        Assert.Equal(["MAN", "LGW"], repository.RequestedAirportCodes);
     }
 
     [Fact]
     public async Task airports_performance_rejects_a_listed_airport_that_cannot_be_found()
     {
         var airports = new TestAirports([new("MAN", 42)], singleLookupAvailable: false);
-        var calculation = AirportsPerformance(airports, new TestTurns([]));
+        var calculation = AirportsPerformance(airports, []);
 
         var exception = await Assert.ThrowsAsync<InvalidDataException>(() =>
             calculation.ForDates(new DateOnly(2202, 1, 1), new DateOnly(2202, 1, 2), default));
@@ -141,7 +140,7 @@ public sealed class AirportPerformanceCalculationTests
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
         var airports = new TestAirports([new("MAN", 42)]);
-        var calculation = AirportsPerformance(airports, new TestTurns([]));
+        var calculation = AirportsPerformance(airports, []);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             calculation.ForDates(new DateOnly(2202, 1, 1), new DateOnly(2202, 1, 2), cancellation.Token));
@@ -151,11 +150,11 @@ public sealed class AirportPerformanceCalculationTests
     public async Task airports_performance_uses_dates_for_each_calculation()
     {
         var airports = new TestAirports([new("MAN", 42)]);
-        var repository = new TestTurns([
+        AircraftTurn[] turns = [
             Turn("first", "2202-01-01T08:00:00", "2202-01-01T08:40:00"),
             Turn("second", "2202-01-02T08:00:00", "2202-01-02T08:40:00")
-        ]);
-        var calculation = AirportsPerformance(airports, repository);
+        ];
+        var calculation = AirportsPerformance(airports, turns);
 
         var first = await calculation.ForDates(new DateOnly(2202, 1, 1), new DateOnly(2202, 1, 1), default);
         var second = await calculation.ForDates(new DateOnly(2202, 1, 2), new DateOnly(2202, 1, 2), default);
@@ -164,9 +163,30 @@ public sealed class AirportPerformanceCalculationTests
         Assert.Equal("second", Assert.Single(Assert.Single(second).Turns).FlightNumber);
     }
 
+    [Fact]
+    public async Task airport_performance_filters_turns_by_airport_and_inclusive_arrival_date()
+    {
+        var airports = new TestAirports([new("MAN", 42)]);
+        AircraftTurn[] turns = [
+            Turn("before", "2201-12-31T23:59:59", "2202-01-01T00:10:00"),
+            Turn("start", "2202-01-01T00:00:00", "2202-01-01T00:40:00"),
+            Turn("end", "2202-01-01T23:59:59", "2202-01-02T00:39:59"),
+            Turn("after", "2202-01-02T00:00:00", "2202-01-02T00:40:00"),
+            Turn("other", "2202-01-01T08:00:00", "2202-01-01T08:40:00", airport: "LGW")
+        ];
+        var calculation = new AirportTurns(turns, airports);
+        var date = new DateOnly(2202, 1, 1);
+
+        var result = await calculation.Performance("MAN", date, date, default);
+
+        Assert.NotNull(result);
+        Assert.Equal(2, result.TurnCount);
+        Assert.Equal(["start", "end"], result.Turns.Select(turn => turn.FlightNumber));
+    }
+
     private static AirportsPerformance AirportsPerformance(
-        IAirports airports, IAircraftTurnsRepository repository) =>
-        new(new AirportTurns(repository, airports), airports);
+        IAirports airports, IReadOnlyList<AircraftTurn> turns) =>
+        new(new AirportTurns(turns, airports), airports);
 
     private static AircraftTurn Turn(
         string flight, string from, string to, params AircraftTurnOperation[] operations) =>
@@ -199,20 +219,4 @@ public sealed class AirportPerformanceCalculationTests
         }
     }
 
-    private sealed class TestTurns(AircraftTurn[] turns) : IAircraftTurnsRepository
-    {
-        public List<string> RequestedAirportCodes { get; } = [];
-
-        public Task<IReadOnlyList<AircraftTurn>> CompletedTurns(
-            string airportCode, DateTime startTimeFrom, DateTime startTimeTo, CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            RequestedAirportCodes.Add(airportCode);
-            IReadOnlyList<AircraftTurn> result = turns
-                .Where(turn => turn.AirportCode == airportCode
-                    && turn.Arrival >= startTimeFrom && turn.Arrival <= startTimeTo)
-                .ToArray();
-            return Task.FromResult(result);
-        }
-    }
 }

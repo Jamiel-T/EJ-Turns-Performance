@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using AircraftTurnsPerformance.Domain;
 using AircraftTurnsPerformance.Services;
@@ -14,6 +15,18 @@ namespace AircraftTurnsPerformance.Tests.InMemory;
 
 public sealed class AirportTurnOperationsPerformanceTests
 {
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""[{"eventId":"evt-1"}]""")]
+    [InlineData("""[{"eventId":"evt-1","flightNumber":"EZY1","airportCode":"MAN","eventType":"aircraftArrival","state":"COMPLETED","eventDateTime":"2026-03-29T01:30:00Z"}]""")]
+    [InlineData("""[{"eventId":"evt-1","flightNumber":"EZY1","airportCode":"MAN","eventType":"aircraftArrival","state":"COMPLETED","eventDateTime":"2026-03-29T01:30:00+01:00"}]""")]
+    public async Task event_reader_rejects_invalid_input(string json)
+    {
+        using var input = new MemoryStream(Encoding.UTF8.GetBytes(json));
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => TurnEventReader.ReadAsync(input, CancellationToken.None));
+    }
+
     [Fact]
     public async Task api_serves_swagger_ui_and_openapi_document_in_production()
     {
@@ -94,7 +107,18 @@ public sealed class AirportTurnOperationsPerformanceTests
         await using var factory = new AircraftTurnsWebApplicationFactory();
         using var client = PerformanceClient(factory);
         const string date = "2202-01-01";
-        await PublishTurns(factory, CompletedTurn("first", "MAN", date, "08:00:00", 40));
+        var sample = CompletedTurn("first", "MAN", date, "08:00:00", 40);
+        var operationWithFractionalSeconds = sample.Operations[0] with
+        {
+            StartedAt = sample.Operations[0].StartedAt.AddTicks(1234567),
+            CompletedAt = sample.Operations[0].CompletedAt.AddTicks(1234567)
+        };
+        await PublishTurns(factory, sample with
+        {
+            Arrival = sample.Arrival.AddTicks(1234567),
+            Departure = sample.Departure.AddTicks(1234567),
+            Operations = [operationWithFractionalSeconds]
+        });
 
         var sla = (await JsonResponse(client, "/api/airports/slas")).EnumerateArray().First();
         var detail = await AirportPerformance(client, "MAN", date, date);
@@ -114,6 +138,10 @@ public sealed class AirportTurnOperationsPerformanceTests
         AssertProperties(turn, "flightNumber", "arrivalDateTime", "departureDateTime", "totalTurnMinutes",
             "slaTargetMinutes", "metSla", "operations");
         AssertProperties(operation, "eventType", "startedAt", "completedAt", "durationMinutes");
+        Assert.Equal("2202-01-01T08:00:00", turn.GetProperty("arrivalDateTime").GetString());
+        Assert.Equal("2202-01-01T08:40:00", turn.GetProperty("departureDateTime").GetString());
+        Assert.Equal("2202-01-01T08:10:00", operation.GetProperty("startedAt").GetString());
+        Assert.Equal("2202-01-01T08:10:00", operation.GetProperty("completedAt").GetString());
     }
 
     [Fact]
@@ -386,7 +414,7 @@ public sealed class AirportTurnOperationsPerformanceTests
     }
 
     [Fact]
-    public async Task api_returns_latest_performance_after_a_turn_is_persisted()
+    public async Task api_returns_latest_performance_after_a_turn_is_added()
     {
         await using var factory = new AircraftTurnsWebApplicationFactory();
         using var client = PerformanceClient(factory);
@@ -449,8 +477,8 @@ public sealed class AirportTurnOperationsPerformanceTests
     private static Task PublishTurns(
         WebApplicationFactory<Program> factory, params AircraftTurn[] turns)
     {
-        var repository = (InMemoryAircraftTurnsRepository)factory.Services.GetRequiredService<IAircraftTurnsRepository>();
-        repository.Add(turns);
+        var aircraftTurns = (List<AircraftTurn>)factory.Services.GetRequiredService<IReadOnlyList<AircraftTurn>>();
+        aircraftTurns.AddRange(turns);
         return Task.CompletedTask;
     }
 

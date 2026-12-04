@@ -29,8 +29,8 @@ public interface IAirportDailyPerformance
 public interface IAirportTurnPerformance
 {
     string FlightNumber { get; }
-    string ArrivalDateTime { get; }
-    string DepartureDateTime { get; }
+    DateTime ArrivalDateTime { get; }
+    DateTime DepartureDateTime { get; }
     double TotalTurnMinutes { get; }
     int SlaTargetMinutes { get; }
     bool MetSla { get; }
@@ -40,7 +40,7 @@ public interface IAirportTurnPerformance
 public interface IAirportOperationPerformance
 {
     string EventType { get; }
-    string StartedAt { get; }
-    string CompletedAt { get; }
+    DateTime StartedAt { get; }
+    DateTime CompletedAt { get; }
     double DurationMinutes { get; }
 }

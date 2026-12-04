@@ -1,7 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
+using AircraftTurnsPerformance.Domain;
 
-namespace AircraftTurnsPerformance.Batch;
+namespace AircraftTurnsPerformance.Services;
 
 public static class TurnEventReader
 {

@@ -1,15 +1,13 @@
-using AircraftTurnsPerformance;
-
 namespace AircraftTurnsPerformance.Domain;
 
 public sealed class AirportTurns
 {
-    private readonly IAircraftTurnsRepository _aircraftTurnsRepository;
+    private readonly IReadOnlyList<AircraftTurn> _aircraftTurns;
     private readonly IAirports _airports;
 
-    public AirportTurns(IAircraftTurnsRepository aircraftTurnsRepository, IAirports airports)
+    public AirportTurns(IReadOnlyList<AircraftTurn> aircraftTurns, IAirports airports)
     {
-        _aircraftTurnsRepository = aircraftTurnsRepository;
+        _aircraftTurns = aircraftTurns;
         _airports = airports;
     }
 
@@ -31,11 +29,13 @@ public sealed class AirportTurns
             return null;
         }
 
-        var turns = await _aircraftTurnsRepository.CompletedTurns(
-            airportCode,
-            StartOfDay(fromDate),
-            EndOfDay(toDate),
-            cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        var startTimeFrom = StartOfDay(fromDate);
+        var startTimeTo = EndOfDay(toDate);
+        var turns = _aircraftTurns
+            .Where(turn => turn.AirportCode == airportCode)
+            .Where(turn => turn.Arrival >= startTimeFrom && turn.Arrival <= startTimeTo)
+            .ToArray();
 
         return Performance(airportCode, fromDate, toDate, turns, airport.Sla);
     }
@@ -104,8 +104,8 @@ public sealed record AirportPerformanceSummary(
 
 public sealed record AirportTurnPerformance(
     string FlightNumber,
-    string ArrivalDateTime,
-    string DepartureDateTime,
+    DateTime ArrivalDateTime,
+    DateTime DepartureDateTime,
     double TotalTurnMinutes,
     int SlaTargetMinutes,
     bool MetSla,
@@ -113,6 +113,6 @@ public sealed record AirportTurnPerformance(
 
 public sealed record AirportOperationPerformance(
     string EventType,
-    string StartedAt,
-    string CompletedAt,
+    DateTime StartedAt,
+    DateTime CompletedAt,
     double DurationMinutes) : IAirportOperationPerformance;

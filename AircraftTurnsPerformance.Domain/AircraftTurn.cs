@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
 
-namespace AircraftTurnsPerformance;
+namespace AircraftTurnsPerformance.Domain;
 
 public sealed record AircraftTurn(
     string FlightNumber,
