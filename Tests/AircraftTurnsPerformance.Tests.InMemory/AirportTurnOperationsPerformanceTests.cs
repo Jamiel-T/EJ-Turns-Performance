@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using AircraftTurnsPerformance.Domain;
 using AircraftTurnsPerformance.Services;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,6 +14,33 @@ namespace AircraftTurnsPerformance.Tests.InMemory;
 
 public sealed class AirportTurnOperationsPerformanceTests
 {
+    [Fact]
+    public async Task api_serves_swagger_ui_and_openapi_document_in_production()
+    {
+        await using var baseFactory = new AircraftTurnsWebApplicationFactory();
+        await using var factory = baseFactory.WithWebHostBuilder(builder => builder.UseEnvironment("Production"));
+        using var client = PerformanceClient(factory);
+
+        using var ui = await client.GetAsync("/swagger/index.html");
+        Assert.Equal(HttpStatusCode.OK, ui.StatusCode);
+        Assert.Contains("index.js", await ui.Content.ReadAsStringAsync());
+
+        using var initializer = await client.GetAsync("/swagger/index.js");
+        Assert.Equal(HttpStatusCode.OK, initializer.StatusCode);
+        Assert.Contains("../openapi/v1.json", await initializer.Content.ReadAsStringAsync());
+
+        using var script = await client.GetAsync("/swagger/swagger-ui-bundle.js");
+        Assert.Equal(HttpStatusCode.OK, script.StatusCode);
+
+        using var response = await client.GetAsync("/openapi/v1.json");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var paths = document.RootElement.GetProperty("paths");
+        Assert.True(paths.TryGetProperty("/api/airports/slas", out _));
+        Assert.True(paths.TryGetProperty("/api/airports/performance", out _));
+        Assert.True(paths.TryGetProperty("/api/airports/{airportCode}/performance", out _));
+    }
+
     [Fact]
     public async Task file_airports_returns_airports_and_finds_codes_case_sensitively()
     {

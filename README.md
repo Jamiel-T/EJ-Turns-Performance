@@ -141,6 +141,12 @@ docker run --rm --name aircraft-turns-performance -p 5116:8080 aircraft-turns-pe
 
 The API is then available at `http://localhost:5116`. Stop it with `Ctrl+C`.
 
+## API documentation
+
+Swagger UI is available at `http://localhost:5116/swagger` and the OpenAPI
+document at `http://localhost:5116/openapi/v1.json` when running either on the
+host or in Docker. Both are exposed without authentication in all environments.
+
 ## Tests
 
 Requires the .NET 10 SDK. Run all tests with:
