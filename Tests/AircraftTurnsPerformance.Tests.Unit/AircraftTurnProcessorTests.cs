@@ -124,6 +124,24 @@ public sealed class AircraftTurnProcessorTests
     }
 
     [Fact]
+    public async Task logs_an_incomplete_turn_and_restarts_at_the_next_arrival()
+    {
+        var logger = new CapturingLogger();
+
+        var turns = await Process(
+        [
+            Event("first-arrival", "aircraftArrival", "COMPLETED", "08:00:00"),
+            Event("second-arrival", "aircraftArrival", "COMPLETED", "10:00:00"),
+            Event("second-departure", "aircraftDeparture", "COMPLETED", "10:40:00")
+        ], logger);
+
+        var turn = Assert.Single(turns);
+        Assert.Equal(At("10:00:00"), turn.Arrival);
+        Assert.Equal(At("10:40:00"), turn.Departure);
+        AssertSkipped(logger, "first-arrival", "EZY1", "departure");
+    }
+
+    [Fact]
     public async Task logs_a_departure_that_precedes_the_first_arrival()
     {
         var logger = new CapturingLogger();

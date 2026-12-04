@@ -6,13 +6,7 @@ The solution has no database; turns are built in memory from the input events.
 
 `AircraftTurnProcessor` (in the Application project) reads the entire event file, orders events by airport-local `eventDateTime` and removes duplicate `eventId` values, keeping the earliest event and logging each duplicate as an error through `ILogger`. `ProcessAsync` returns the turns directly and does not write to a database.
 
-Completed arrivals and departures define turns separately for each flight and
-airport. Consecutive arrivals split the turn at the later arrival; unmatched
-arrivals or departures produce turns with a missing boundary. A turn's ID is its
-arrival event ID, or its departure event ID if there is no arrival. Operations
-belong to half-open intervals `[from, to)` and their start and completion events
-are paired FIFO by type. Raw events belonging to each turn are also returned;
-events outside a turn with a known start are not assigned to a turn.
+A turn runs from an arrival to the next departure for the same flight and airport. Events between them are its operations, with start and completion events paired in order by type. An arrival that is followed by another arrival before any departure is an incomplete turn: its events are logged as a warning and a new turn starts at the later arrival. Events with no arrival before them, and a final arrival with no departure, are also logged and produce no turn.
 
 Run the in-memory processor tests with:
 

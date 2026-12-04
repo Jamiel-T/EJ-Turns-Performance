@@ -33,30 +33,42 @@ public sealed class AircraftTurnProcessor(ILogger<AircraftTurnProcessor> logger)
         while (orderedEvents.Any())
         {
             var arrivalIndex = orderedEvents.FindIndex(e => e.EventType == "aircraftArrival");
-            var departureIndex = arrivalIndex < 0
-                ? -1
-                : orderedEvents.FindIndex(arrivalIndex + 1, e => e.EventType == "aircraftDeparture");
-
-            if (departureIndex < 0)
+            if (arrivalIndex < 0)
             {
-                LogSkipped(flightNumber, airportCode, orderedEvents, arrivalIndex < 0 ? "arrival" : "departure");
+                LogSkipped(flightNumber, airportCode, orderedEvents, "arrival");
                 yield break;
             }
 
             if (arrivalIndex > 0)
             {
                 LogSkipped(flightNumber, airportCode, orderedEvents.Take(arrivalIndex), "arrival");
+                orderedEvents = orderedEvents.Skip(arrivalIndex).ToList();
+                continue;
             }
 
-            var intermediateOperationEvents = orderedEvents.Slice(arrivalIndex + 1, departureIndex - arrivalIndex - 1);
-            var intermediateOperations = CompletedOperations(intermediateOperationEvents);
+            var nextArrivalIndex = orderedEvents.FindIndex(1, e => e.EventType == "aircraftArrival");
+            var departureIndex = orderedEvents.FindIndex(1, e => e.EventType == "aircraftDeparture");
 
-            yield return new AircraftTurn(flightNumber, airportCode, orderedEvents[arrivalIndex].EventDateTime, orderedEvents[departureIndex].EventDateTime, intermediateOperations);
+            if (nextArrivalIndex >= 0 && (departureIndex < 0 || nextArrivalIndex < departureIndex))
+            {
+                LogSkipped(flightNumber, airportCode, orderedEvents.Take(nextArrivalIndex), "departure");
+                orderedEvents = orderedEvents.Skip(nextArrivalIndex).ToList();
+                continue;
+            }
+
+            if (departureIndex < 0)
+            {
+                LogSkipped(flightNumber, airportCode, orderedEvents, "departure");
+                yield break;
+            }
+
+            var intermediateOperations = CompletedOperations(orderedEvents.Slice(1, departureIndex - 1));
+
+            yield return new AircraftTurn(flightNumber, airportCode, orderedEvents[0].EventDateTime, orderedEvents[departureIndex].EventDateTime, intermediateOperations);
 
             orderedEvents = orderedEvents.Skip(departureIndex + 1).ToList();
         }
     }
-
     private void LogSkipped(string flightNumber, string airportCode, IEnumerable<TurnOperationEvent> skipped, string missing) =>
         logger.LogWarning(
             "Skipped events {EventIds} for flight {FlightNumber} at {AirportCode}: no complete turn, missing {Missing}",
