@@ -5,6 +5,7 @@
     <Project Path="Tests/AircraftTurnsPerformance.Tests.Unit/AircraftTurnsPerformance.Tests.Unit.csproj" />
   </Folder>
   <Project Path="AircraftTurnsPerformance.Application/AircraftTurnsPerformance.Application.csproj" />
+  <Project Path="AircraftTurnsPerformance.AppHost/AircraftTurnsPerformance.AppHost.csproj" />
   <Project Path="AircraftTurnsPerformance.Domain/AircraftTurnsPerformance.Domain.csproj" />
   <Project Path="AircraftTurnsPerformance/AircraftTurnsPerformance.csproj" />
 </Solution>

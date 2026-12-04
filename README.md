@@ -101,7 +101,20 @@ start if the file is missing or invalid.
 
 The API reads its input and airport SLA data from the JSON files included with
 the project. It has no database, message broker, or other external service
-dependency. The frontend is not included.
+dependency. The frontend is not hosted by the backend solution.
+
+## Run with Aspire
+
+Requires the .NET 10 SDK. Start the API and Aspire dashboard from the solution
+directory:
+
+```bash
+dotnet run --project ./AircraftTurnsPerformance.AppHost
+```
+
+The dashboard is at `https://localhost:18888`; use the authenticated link
+printed at startup. The API uses `http://localhost:5116` by default. Stop
+Aspire with `Ctrl+C`.
 
 ## Run on the host
 
@@ -147,6 +160,12 @@ Swagger UI is available at `http://localhost:5116/swagger` and the OpenAPI
 document at `http://localhost:5116/openapi/v1.json` when running either on the
 host or in Docker. Both are exposed without authentication in all environments.
 
+## OpenTelemetry
+
+The API emits traces, metrics, and logs to the
+[Aspire dashboard](https://localhost:18888) when hosted by Aspire. Standalone
+OTLP export is optional via `OTEL_EXPORTER_OTLP_ENDPOINT`.
+
 ## Tests
 
 Requires the .NET 10 SDK. Run all tests with:
@@ -155,5 +174,4 @@ Requires the .NET 10 SDK. Run all tests with:
 dotnet test ./AircraftTurnsPerformance.slnx
 ```
 
-The API's `Frontend` CORS policy allows an external local client at
-`http://localhost:5173`; this repository does not include that frontend.
+The API's `Frontend` CORS policy allows a local client at `http://localhost:5173`.
