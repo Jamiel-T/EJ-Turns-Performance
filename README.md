@@ -1,14 +1,87 @@
-# Batch aircraft turns
+# Batch solution: design decisions
 
-The solution has no database; turns are built in memory from the input events.
+## Overall approach
+
+After exploring various options, I settled on a simple batch-processing
+approach. The entire dataset is available in file form and is relatively short,
+so I focused on handling that.
+
+The solution solves the problem as stated but may not work well for other
+scenarios. I've tried to keep coupling fairly low and employed a somewhat
+hexagonal-style architecture, which should facilitate change and adaptation to
+different contexts.
+
+I opted to keep things lightweight and not store anything in persistent memory.
+The dataset is small, so recalculation isn't an issue and there's no user-derived
+state. In a more protracted scenario where all the data isn't instantly and
+continually available, or where there's a lot of it, it would likely be
+necessary to maintain the aggregated set of aircraft turns.
+
+## System architecture
+
+```mermaid
+flowchart LR
+    Events["turn-events.json"] --> Reader["TurnEventReader"]
+    Reader --> Processor["AircraftTurnProcessor"]
+    Processor -->|"at API startup"| Turns["BatchAircraftTurns<br/>in-memory repository"]
+
+    Slas["airport-slas.json"] --> AirportFiles["FileAirports"]
+
+    subgraph API["ASP.NET Core API"]
+        Controller["AirportsController"]
+        AirportTurns["AirportTurns"]
+        AllAirports["AirportsPerformance"]
+        Controller --> AirportTurns
+        Controller --> AllAirports
+        AllAirports --> AirportTurns
+    end
+
+    Turns --> AirportTurns
+    AirportFiles --> AirportTurns
+    AirportFiles --> AllAirports
+    Dashboard["Dashboard"] <-->|"HTTP / JSON"| Controller
+```
+
+## Event handling
+
+The implementation assumes a complete set of described aircraft turns. A turn
+with no arrival or departure is not built. The scenario in which this might
+occur and its implications were not clear.
+
+The solution doesn't handle situations where turns for the same flight overlap
+due to delays. For these types of scenarios, a turn or flight ID in the data
+source would be useful.
+
+Operations are paired in chronological order by event type. The source data is
+expected to describe operations as sequential, with no gaps or overlaps; the
+processor doesn't validate operation intervals.
+
+## How turns are built
+
+`AircraftTurnProcessor`:
+
+1. Parses every event strictly, requiring fields and the exact
+   `yyyy-MM-dd'T'HH:mm:ss` timestamp format.
+2. Removes duplicate `eventId` values, keeps the earliest event, and logs one
+   warning listing the ignored duplicates.
+3. Groups events by `(flightNumber, airportCode)`.
+4. Sorts each group by `eventDateTime`.
+5. Walks each group: an `aircraftArrival` opens a turn, the next
+   `aircraftDeparture` closes it, and events in between become its operations.
+   `STARTED` and `COMPLETED` events are paired per event type.
+6. Logs and excludes events that don't form a complete turn. Incomplete turns
+   do not absorb the next turn's events.
+
+Events with the same timestamp are ordered departure, then arrival, then
+everything else. A turn therefore ends at a departure before anything else at
+that instant is considered, so an operation that completes at exactly the
+departure time belongs to the next turn, and an operation at the same instant
+as an arrival belongs to the turn that arrival starts.
 
 ## In-memory batch processing
 
-`AircraftTurnProcessor` (in the Application project) reads the entire event file, orders events by airport-local `eventDateTime` and removes duplicate `eventId` values, keeping the earliest event and logging a single warning that lists the ignored duplicates through `ILogger`. `ProcessAsync` returns the turns directly and does not write to a database.
-
-A turn runs from an arrival to the next departure for the same flight and airport. Events between them are its operations, with start and completion events paired in order by type. An arrival that is followed by another arrival before any departure is an incomplete turn: its events are logged as a warning and a new turn starts at the later arrival. Events with no arrival before them, and a final arrival with no departure, are also logged and produce no turn.
-
-Events with the same timestamp are ordered departure, then arrival, then everything else. A turn therefore ends at a departure before anything else at that instant is considered, so an operation that completes at exactly the departure time belongs to the next turn, and an operation at the same instant as an arrival belongs to the turn that arrival starts.
+The solution has no database; turns are built in memory from the input events.
+`ProcessAsync` returns the turns directly and does not write to a database.
 
 Run the in-memory processor tests with:
 
@@ -21,26 +94,40 @@ API; override with the `TurnEventsPath` setting) through the batch processor at
 startup and serves performance from the complete turns in memory. The API does not
 start if the file is missing or invalid.
 
-## Running locally
+# Running locally
 
-Requires the .NET 10 SDK and Node.js; the commands work on Windows, macOS and Linux.
+Requires the .NET 10 SDK. The API reads its input and airport SLA data from the
+JSON files included with the project. It has no database, message broker, or
+other external service dependency. The frontend is not included.
 
-Start the API (listens on `http://localhost:5116`; `https://localhost:7031` with the `https` launch profile):
+If the .NET 10 SDK is not installed, the platform-specific scripts install the
+latest .NET 10 SDK per user using Microsoft's official `dotnet-install` script.
+Internet access is required; the macOS/Linux script uses Bash and `curl`.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-dotnet.ps1
+```
+
+```bash
+bash ./scripts/install-dotnet.sh
+```
+
+The scripts install to `$HOME/.dotnet` by default; set `DOTNET_INSTALL_DIR` to
+choose another location. Add the install directory to `PATH` in a new terminal
+before running the commands below.
+
+Start the API (listens on `http://localhost:5116`; the `https` launch profile
+also enables `https://localhost:7031`):
 
 ```bash
 dotnet run --project ./AircraftTurnsPerformance
 ```
 
-Start the frontend in a second terminal:
+Run all tests:
 
 ```bash
-cd aircraftturnsperformance.client
-npm install && npm run dev
+dotnet test ./AircraftTurnsPerformance.slnx
 ```
 
-The frontend runs at `http://localhost:5173`, the only origin the API's CORS
-policy (`Frontend`, in `Program.cs`) allows. The Vite port is fixed, so the
-command fails rather than moving to another port if 5173 is taken. Set
-`API_URL` to proxy to an API on a different address.
-
-The end-to-end tests host the real API in-process. Each test writes its turn events to a temporary file and points `TurnEventsPath` at it, so no database, running server or separate processing step is needed.
+The API's `Frontend` CORS policy allows an external local client at
+`http://localhost:5173`; this repository does not include that frontend.
