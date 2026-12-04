@@ -15,7 +15,7 @@ public sealed class AircraftTurnProcessor(ILogger<AircraftTurnProcessor> logger)
             .GroupBy(turnEvent => turnEvent.EventId, StringComparer.Ordinal)
             .Where(duplicates => duplicates.Skip(1).Any())
             .Select(duplicates => duplicates.Key);
-        duplicateIds.ToList().ForEach(eventId => logger.LogError("Duplicate turn-operation event {EventId} in input", eventId));
+        LogDuplicates(duplicateIds.ToList());
         return orderedEvents
             .DistinctBy(turnEvent => turnEvent.EventId, StringComparer.Ordinal)
             .GroupBy(turnEvent => (turnEvent.FlightNumber, turnEvent.AirportCode))
@@ -69,6 +69,16 @@ public sealed class AircraftTurnProcessor(ILogger<AircraftTurnProcessor> logger)
             orderedEvents = orderedEvents.Skip(departureIndex + 1).ToList();
         }
     }
+    private void LogDuplicates(IReadOnlyCollection<string> duplicateIds)
+    {
+        if (duplicateIds.Count > 0)
+        {
+            logger.LogWarning(
+                "{Count} duplicate turn-operation events ignored: {EventIds}",
+                duplicateIds.Count,
+                string.Join(", ", duplicateIds));
+        }
+    }
     private void LogSkipped(string flightNumber, string airportCode, IEnumerable<TurnOperationEvent> skipped, string missing) =>
         logger.LogWarning(
             "Skipped events {EventIds} for flight {FlightNumber} at {AirportCode}: no complete turn, missing {Missing}",
@@ -94,6 +104,7 @@ public sealed class AircraftTurnProcessor(ILogger<AircraftTurnProcessor> logger)
     private static bool IsBoundary(TurnOperationEvent turnEvent, string eventType) =>
         turnEvent.EventType == eventType && turnEvent.State == "COMPLETED";
 
+    // Tie-break for equal timestamps: a departure closes its turn before an arrival opens the next, and other events follow both.
     private static int BoundaryOrder(TurnOperationEvent turnEvent) =>
         IsBoundary(turnEvent, "aircraftDeparture") ? 0
         : IsBoundary(turnEvent, "aircraftArrival") ? 1

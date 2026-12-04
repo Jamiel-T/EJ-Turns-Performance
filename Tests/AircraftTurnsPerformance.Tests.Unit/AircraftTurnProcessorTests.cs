@@ -38,7 +38,8 @@ public sealed class AircraftTurnProcessorTests
                 new AircraftTurnOperation("aircraftCleaning", At("08:11:00"), At("08:25:00"))
             ],
             turn.Operations);
-        Assert.Contains("Duplicate turn-operation event arrival", string.Join(Environment.NewLine, logger.Messages));
+        var message = Assert.Single(logger.Messages);
+        Assert.Equal("1 duplicate turn-operation events ignored: arrival", message);
     }
 
     [Fact]

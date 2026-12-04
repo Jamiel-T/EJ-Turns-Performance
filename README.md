@@ -4,9 +4,11 @@ The solution has no database; turns are built in memory from the input events.
 
 ## In-memory batch processing
 
-`AircraftTurnProcessor` (in the Application project) reads the entire event file, orders events by airport-local `eventDateTime` and removes duplicate `eventId` values, keeping the earliest event and logging each duplicate as an error through `ILogger`. `ProcessAsync` returns the turns directly and does not write to a database.
+`AircraftTurnProcessor` (in the Application project) reads the entire event file, orders events by airport-local `eventDateTime` and removes duplicate `eventId` values, keeping the earliest event and logging a single warning that lists the ignored duplicates through `ILogger`. `ProcessAsync` returns the turns directly and does not write to a database.
 
 A turn runs from an arrival to the next departure for the same flight and airport. Events between them are its operations, with start and completion events paired in order by type. An arrival that is followed by another arrival before any departure is an incomplete turn: its events are logged as a warning and a new turn starts at the later arrival. Events with no arrival before them, and a final arrival with no departure, are also logged and produce no turn.
+
+Events with the same timestamp are ordered departure, then arrival, then everything else. A turn therefore ends at a departure before anything else at that instant is considered, so an operation that completes at exactly the departure time belongs to the next turn, and an operation at the same instant as an arrival belongs to the turn that arrival starts.
 
 Run the in-memory processor tests with:
 
