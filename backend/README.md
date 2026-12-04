@@ -7,9 +7,9 @@ approach. The entire dataset is available in file form and is relatively short,
 so I focused on handling that.
 
 The solution solves the problem as stated but may not work well for other
-scenarios. The implemenation may struggle with processing larger datasets. I've tried to keep coupling fairly low and employed a somewhat
-hexagonal-style architecture, which should facilitate change and adaptation to
-different contexts.
+scenarios. The implementation may struggle with larger datasets. I've tried to
+keep coupling fairly low and employed a somewhat hexagonal-style architecture,
+which should facilitate change and adaptation to different contexts.
 
 I opted to keep things lightweight and not store anything in persistent memory.
 The dataset is small, so recalculation isn't an issue and there's no user-derived
@@ -71,11 +71,11 @@ processor doesn't validate operation intervals.
 5. Logs and excludes events that don't form a complete turn. Incomplete turns
    do not absorb the next turn's events.
 
-Events with the same timestamp are ordered departure, then arrival, then
-everything else. A turn therefore ends at a departure before anything else at
-that instant is considered, so an operation that completes at exactly the
-departure time belongs to the next turn, and an operation at the same instant
-as an arrival belongs to the turn that arrival starts.
+Completed departures at the same timestamp are ordered before completed
+arrivals, followed by other events. An operation completing at exactly the
+departure time falls outside the departing turn; it is included in the next
+turn only if that turn has already opened. An operation at the same instant as
+a completed arrival belongs to the turn that arrival starts.
 
 ## In-memory batch processing
 
@@ -98,9 +98,10 @@ start if the file is missing or invalid.
 
 # Running locally
 
+Run the following backend commands from the `backend` directory.
 The API reads its input and airport SLA data from the JSON files included with
 the project. It has no database, message broker, or other external service
-dependency. The frontend is not hosted by the backend solution.
+dependency. 
 
 ## Run with Aspire
 
