@@ -18,8 +18,8 @@ public sealed class AircraftTurnProcessor(TextWriter errorOutput)
         return orderedEvents
             .DistinctBy(turnEvent => turnEvent.EventId, StringComparer.Ordinal)
             .GroupBy(turnEvent => (turnEvent.FlightNumber, turnEvent.AirportCode))
-            .SelectMany(AircraftTurns)
-            .OrderBy(turn => turn.From ?? turn.To)
+            .SelectMany(g => AircraftTurns(g.Key.FlightNumber, g.Key.AirportCode, g))
+            .OrderBy(turn => turn.Arrival ?? turn.Departure)
             .ThenBy(turn => turn.FlightNumber, StringComparer.Ordinal)
             .ThenBy(turn => turn.AirportCode, StringComparer.Ordinal)
             .ToArray();
@@ -28,107 +28,27 @@ public sealed class AircraftTurnProcessor(TextWriter errorOutput)
     private static string DuplicateMessage(string eventId) =>
         $"Error: duplicate turn-operation event {eventId} in input.{Environment.NewLine}";
 
-    private static IReadOnlyList<AircraftTurn> AircraftTurns(
-        IGrouping<(string FlightNumber, string AirportCode), TurnOperationEvent> events) =>
-        events
-            .OrderBy(turnEvent => turnEvent.EventDateTime)
-            .ThenBy(BoundaryOrder)
-            .Aggregate(TurnState.Empty, (state, turnEvent) => state.Apply(turnEvent))
-            .Finished()
-            .Turns;
-
-    private sealed record TurnState(
-        TurnOperationEvent? Arrival,
-        ImmutableList<TurnOperationEvent> Events,
-        ImmutableList<AircraftTurn> Turns)
+    private static IEnumerable<AircraftTurn> AircraftTurns(string flightNumber, string airportCode, IEnumerable<TurnOperationEvent> events)
     {
-        public static TurnState Empty { get; } = new(null, [], []);
 
-        public TurnState Apply(TurnOperationEvent turnEvent)
+        var orderedEvents = events.OrderBy(turnEvent => turnEvent.EventDateTime).ThenBy(BoundaryOrder).ToList();
+
+        while (orderedEvents.Any())
         {
-            if (IsBoundary(turnEvent, "aircraftArrival"))
-            {
-                return Arrival?.EventDateTime == turnEvent.EventDateTime
-                    ? With(turnEvent)
-                    : Closed(turnEvent.EventDateTime).Started(turnEvent);
-            }
+            var arrivalIndex = orderedEvents.FindIndex(e => e.EventType == "aircraftArrival");
+            var departureIndex = orderedEvents.FindIndex(e => e.EventType == "aircraftDeparture");
+            var intermediateOperationEvents = orderedEvents.Slice(departureIndex, departureIndex - arrivalIndex).ToArray();
+            var intermediateOperations = intermediateOperationEvents.Chunk(2).Select(c => new AircraftTurnOperation(c.First().EventType, c.First().EventDateTime, c.Last().EventDateTime)).ToArray();
 
-            if (IsBoundary(turnEvent, "aircraftDeparture"))
-            {
-                return With(turnEvent).Closed(turnEvent.EventDateTime) with { Arrival = null, Events = [] };
-            }
+            yield return new AircraftTurn(flightNumber, airportCode, orderedEvents[arrivalIndex].EventDateTime, orderedEvents[departureIndex].EventDateTime, intermediateOperations);
 
-            return Arrival is null ? this : With(turnEvent);
+            orderedEvents = orderedEvents.Skip(departureIndex + 1).ToList();
         }
 
-        public TurnState Finished() => Arrival is null ? this : Closed(null);
 
-        private TurnState With(TurnOperationEvent turnEvent) => this with { Events = Events.Add(turnEvent) };
-
-        private TurnState Started(TurnOperationEvent arrival) =>
-            this with { Arrival = arrival, Events = [arrival] };
-
-        private TurnState Closed(DateTime? to) =>
-            Arrival is null && Events.IsEmpty
-                ? this
-                : this with { Turns = Turns.Add(Turn(Arrival, to, Events)) };
-    }
-    private static AircraftTurn Turn(
-        TurnOperationEvent? arrival,
-        DateTime? to,
-        IReadOnlyList<TurnOperationEvent> events)
-    {
-        var identity = arrival ?? events[^1];
-        return new AircraftTurn(
-            identity.EventId,
-            identity.FlightNumber,
-            identity.AirportCode,
-            arrival?.EventDateTime,
-            to,
-            events.ToArray(),
-            CompletedOperations(events));
     }
 
-    private static IReadOnlyList<AircraftTurnOperation> CompletedOperations(
-        IReadOnlyList<TurnOperationEvent> events) =>
-        events
-            .Where(turnEvent => turnEvent.EventType is not ("aircraftArrival" or "aircraftDeparture"))
-            .Aggregate(PairingState.Empty, (state, turnEvent) => state.Apply(turnEvent))
-            .Operations;
 
-    private sealed record PairingState(
-        ImmutableDictionary<string, ImmutableQueue<TurnOperationEvent>> Started,
-        ImmutableList<AircraftTurnOperation> Operations)
-    {
-        public static PairingState Empty { get; } =
-            new(ImmutableDictionary.Create<string, ImmutableQueue<TurnOperationEvent>>(StringComparer.Ordinal), []);
-
-        public PairingState Apply(TurnOperationEvent turnEvent) =>
-            turnEvent.State switch
-            {
-                "STARTED" => this with
-                {
-                    Started = Started.SetItem(turnEvent.EventType, Pending(turnEvent.EventType).Enqueue(turnEvent))
-                },
-                "COMPLETED" when !Pending(turnEvent.EventType).IsEmpty => Completed(turnEvent),
-                _ => this
-            };
-
-        private PairingState Completed(TurnOperationEvent turnEvent)
-        {
-            var remaining = Pending(turnEvent.EventType).Dequeue(out var start);
-            return new PairingState(
-                Started.SetItem(turnEvent.EventType, remaining),
-                Operations.Add(new AircraftTurnOperation(
-                    turnEvent.EventId,
-                    turnEvent.EventType,
-                    start.EventDateTime,
-                    turnEvent.EventDateTime)));
-        }
-
-        private ImmutableQueue<TurnOperationEvent> Pending(string eventType) =>
-            Started.GetValueOrDefault(eventType, ImmutableQueue<TurnOperationEvent>.Empty);
-    }
     private static bool IsBoundary(TurnOperationEvent turnEvent, string eventType) =>
         turnEvent.EventType == eventType && turnEvent.State == "COMPLETED";
 

@@ -26,16 +26,16 @@ public sealed class AircraftTurnProcessorTests
         Assert.Equal("arrival", turn.EventId);
         Assert.Equal("EZY1", turn.FlightNumber);
         Assert.Equal("MAN", turn.AirportCode);
-        Assert.Equal(At("08:00:00"), turn.From);
-        Assert.Equal(At("08:40:00"), turn.To);
-        Assert.Equal(DateTimeKind.Unspecified, turn.From!.Value.Kind);
+        Assert.Equal(At("08:00:00"), turn.Arrival);
+        Assert.Equal(At("08:40:00"), turn.Departure);
+        Assert.Equal(DateTimeKind.Unspecified, turn.Arrival!.Value.Kind);
         Assert.Equal(
             ["arrival", "clean-1-start", "clean-2-start", "clean-1-end", "clean-2-end", "departure"],
             turn.OperationEvents.Select(operation => operation.EventId));
         Assert.Equal(
             [
-                new AircraftTurnOperation("clean-1-end", "aircraftCleaning", At("08:10:00"), At("08:20:00")),
-                new AircraftTurnOperation("clean-2-end", "aircraftCleaning", At("08:11:00"), At("08:25:00"))
+                new AircraftTurnOperation("aircraftCleaning", At("08:10:00"), At("08:20:00")),
+                new AircraftTurnOperation("aircraftCleaning", At("08:11:00"), At("08:25:00"))
             ],
             turn.Operations);
         Assert.Contains("duplicate turn-operation event arrival", errors.ToString());
@@ -58,12 +58,12 @@ public sealed class AircraftTurnProcessorTests
         var turns = await Process(events);
 
         Assert.Equal(4, turns.Count);
-        Assert.Null(turns[0].From);
-        Assert.Equal(At("07:00:00"), turns[0].To);
-        Assert.Equal((At("08:00:00"), At("08:20:00")), (turns[1].From, turns[1].To));
-        Assert.Equal((At("08:20:00"), At("08:40:00")), (turns[2].From, turns[2].To));
-        Assert.Equal(At("09:00:00"), turns[3].From);
-        Assert.Null(turns[3].To);
+        Assert.Null(turns[0].Arrival);
+        Assert.Equal(At("07:00:00"), turns[0].Departure);
+        Assert.Equal((At("08:00:00"), At("08:20:00")), (turns[1].Arrival, turns[1].Departure));
+        Assert.Equal((At("08:20:00"), At("08:40:00")), (turns[2].Arrival, turns[2].Departure));
+        Assert.Equal(At("09:00:00"), turns[3].Arrival);
+        Assert.Null(turns[3].Departure);
         Assert.Equal(["first", "before-split"], turns[1].OperationEvents.Select(turnEvent => turnEvent.EventId));
         Assert.Equal(["second", "after-split", "departure"], turns[2].OperationEvents.Select(turnEvent => turnEvent.EventId));
         Assert.Empty(turns[1].Operations);
@@ -87,9 +87,9 @@ public sealed class AircraftTurnProcessorTests
         var turns = await Process(events);
 
         Assert.Equal(3, turns.Count);
-        Assert.Equal(("EZY1", "MAN", At("08:30:00")), (turns[0].FlightNumber, turns[0].AirportCode, turns[0].To));
-        Assert.Equal(("EZY1", "LGW", At("08:20:00")), (turns[1].FlightNumber, turns[1].AirportCode, turns[1].To));
-        Assert.Equal(("EZY2", "MAN", At("08:40:00")), (turns[2].FlightNumber, turns[2].AirportCode, turns[2].To));
+        Assert.Equal(("EZY1", "MAN", At("08:30:00")), (turns[0].FlightNumber, turns[0].AirportCode, turns[0].Departure));
+        Assert.Equal(("EZY1", "LGW", At("08:20:00")), (turns[1].FlightNumber, turns[1].AirportCode, turns[1].Departure));
+        Assert.Equal(("EZY2", "MAN", At("08:40:00")), (turns[2].FlightNumber, turns[2].AirportCode, turns[2].Departure));
     }
 
     [Fact]
@@ -102,9 +102,9 @@ public sealed class AircraftTurnProcessorTests
         ]);
 
         Assert.Equal(2, turns.Count);
-        Assert.Equal((At("08:00:00"), At("08:20:00")), (turns[0].From, turns[0].To));
-        Assert.Equal(At("08:20:00"), turns[1].From);
-        Assert.Null(turns[1].To);
+        Assert.Equal((At("08:00:00"), At("08:20:00")), (turns[0].Arrival, turns[0].Departure));
+        Assert.Equal(At("08:20:00"), turns[1].Arrival);
+        Assert.Null(turns[1].Departure);
     }
 
     [Fact]
@@ -149,7 +149,7 @@ public sealed class AircraftTurnProcessorTests
             ["second", "clean-start", "clean-end", "second-departure"],
             turns[1].OperationEvents.Select(turnEvent => turnEvent.EventId));
         Assert.Equal(
-            new AircraftTurnOperation("clean-end", "aircraftCleaning", At("08:20:00"), At("08:25:00")),
+            new AircraftTurnOperation("aircraftCleaning", At("08:20:00"), At("08:25:00")),
             Assert.Single(turns[1].Operations));
     }
 
